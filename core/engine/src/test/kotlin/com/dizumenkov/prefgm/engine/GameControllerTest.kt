@@ -4,7 +4,7 @@ import kotlin.random.Random
 import kotlin.test.*
 class GameControllerTest {
     @Test fun ordinaryRound() {
-        val g = GameController(3,2,Random(12))
+        val g = GameController(3,2,Random(12),stalingrad=true)
         val c = Contract(6,Strain.SPADES)
         g.dispatch(0,DealAction.Auction(AuctionAction.Bid(c)))
         g.dispatch(1,DealAction.Auction(AuctionAction.Pass))
@@ -19,6 +19,20 @@ class GameControllerTest {
         repeat(30) { val p = requireNotNull(g.turn); g.dispatch(p,DealAction.Play(g.observe(p).legalCards.first())) }
         assertEquals(GamePhase.DEAL_COMPLETED,g.phase)
         assertEquals(10,(g.result() as RoundResult.Ordinary).result.tricks.values.sum())
+    }
+    @Test fun sixSpadesAllowsPassWithoutStalingrad() {
+        val g = GameController(3,2,Random(12),stalingrad=false)
+        val c = Contract(6,Strain.SPADES)
+        g.dispatch(0,DealAction.Auction(AuctionAction.Bid(c)))
+        g.dispatch(1,DealAction.Auction(AuctionAction.Pass))
+        g.dispatch(2,DealAction.Auction(AuctionAction.Pass))
+        g.dispatch(0,DealAction.Order(g.observe(0).hand.take(2),c))
+        assertTrue(DefenseChoice.PASS in g.legalDefenseChoices())
+        g.dispatch(1,DealAction.Defend(DefenseChoice.PASS))
+        assertEquals(2,g.turn)
+        g.dispatch(2,DealAction.Defend(DefenseChoice.PASS))
+        assertEquals(GamePhase.DEAL_COMPLETED,g.phase)
+        assertTrue((g.result() as RoundResult.Ordinary).result.conceded)
     }
     @Test fun raspassRoundWithDealer() {
         val g = GameController(4,3,Random(12))
