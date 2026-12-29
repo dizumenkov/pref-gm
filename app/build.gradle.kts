@@ -13,6 +13,26 @@ android {
         versionCode = 2
         versionName = "1.0.0-rc1"
     }
+    val signingVariables = listOf("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+    val signingValues = signingVariables.associateWith { providers.environmentVariable(it).orNull }
+    val hasReleaseSigning = signingValues.values.all { !it.isNullOrBlank() }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(requireNotNull(signingValues["KEYSTORE_PATH"]))
+                storePassword = signingValues["KEYSTORE_PASSWORD"]
+                keyAlias = signingValues["KEY_ALIAS"]
+                keyPassword = signingValues["KEY_PASSWORD"]
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isDebuggable = false
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
