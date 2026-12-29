@@ -26,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,59 +123,77 @@ fun PrefApp() {
                     }
                 }
                 "gameSetup" -> {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text("Новая партия — настройки",style=MaterialTheme.typography.titleLarge)
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка")) {
-                                FilterChip(selected=variant==kind.name,enabled=kind!=GameVariant.ROSTOV,onClick={variant=kind.name},label={Text(if(kind==GameVariant.ROSTOV) "$label (в разработке)" else label)})
+                    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("Новая партия",style=MaterialTheme.typography.headlineSmall)
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            SetupSection("Основные параметры") {
+                                SetupOption("Разновидность","Сочинка и Ленинградка используют предварительные правила расчёта. В Ленинградке гора и висты удваиваются. Ростовка пока недоступна.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка"))
+                                            FilterChip(selected=variant==kind.name,enabled=kind!=GameVariant.ROSTOV,onClick={variant=kind.name},label={Text(label)})
+                                    }
+                                }
+                                SetupOption("Количество игроков","При трёх игроках играют все. При четырёх сдающий пропускает раздачу; сдача переходит по кругу.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(n in 3..4) FilterChip(selected=playerCount==n,onClick={playerCount=n},label={Text(n.toString())})
+                                    }
+                                }
+                                SetupOption("Размер пули","Целевое число очков в пуле каждого игрока. Автоматическое завершение по этому пределу действует при включённом закрытии пули.") {
+                                    OutlinedTextField(poolLimit,{poolLimit=it},Modifier.fillMaxWidth(),singleLine=true,isError=poolLimit.toIntOrNull()?.let{it<=0} ?: true)
+                                }
                             }
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text("Игроков")
-                            for(n in 3..4) FilterChip(selected=playerCount==n,onClick={playerCount=n},label={Text(n.toString())})
-                            OutlinedTextField(poolLimit,{poolLimit=it},Modifier.weight(1f),label={Text("Размер пули")},singleLine=true)
-                        }
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=stalingrad,onCheckedChange={stalingrad=it})
-                            Text("Сталинград (6♠)")
-                            Spacer(Modifier.width(12.dp))
-                            Checkbox(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it})
-                            Text("Перебиваемый мизер")
-                        }
-                        Text("Правила счёта (предварительные)")
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=experimentalClosure,onCheckedChange={experimentalClosure=it})
-                            Text("Экспериментальное закрытие пули и помощь")
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
-                                FilterChip(selected=responsibility==v.name,onClick={responsibility=v.name},label={Text(label)})
-                            for((v,label) in listOf(WhistDistribution.GREEDY to "Жлобский",WhistDistribution.GENTLEMAN to "Джентльменский"))
-                                FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(label)})
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text("Распасы")
-                            for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
-                                FilterChip(selected=gameRaspassProgression==v.name,onClick={gameRaspassProgression=v.name},label={Text(label)})
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            for(isInitial in listOf(true,false)) Box(Modifier.weight(1f)) {
-                                var expanded by remember { mutableStateOf(false) }
-                                OutlinedButton(onClick={expanded=true}) { Text(if(isInitial) "Начальная цена: $gameRaspassInitial" else "Максимальная цена взятки: $gameRaspassMax") }
-                                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                                    for(n in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100))
-                                        DropdownMenuItem(text={Text(n.toString())},enabled=if(isInitial)n<=gameRaspassMax else n>=gameRaspassInitial,onClick={
-                                            if(isInitial)gameRaspassInitial=n else gameRaspassMax=n
-                                            expanded=false
-                                        })
+                            SetupSection("Правила игры") {
+                                SetupOption("Сталинград (6♠)","При контракте шесть пик оба защитника обязаны вистовать в закрытую.") { Switch(checked=stalingrad,onCheckedChange={stalingrad=it}) }
+                                SetupOption("Перебиваемый мизер","Если включено, мизер можно перебить контрактом на девять или десять взяток. Если выключено, мизер не перебивается.") { Switch(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it}) }
+                            }
+                            SetupSection("Подсчёт очков") {
+                                SetupOption("Закрытие пули и помощь (экспериментально)","Излишек пули передаётся игроку с наименьшей незакрытой пулей, за очко помощи начисляется 10 вистов. При заполнении всех пуль партия завершается. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure,onCheckedChange={experimentalClosure=it}) }
+                                SetupOption("Ответственность виста","Ответственный вист: полный штраф за недобор обязательных взяток. Полуответственный: уменьшенный штраф согласно текущему предварительному расчёту.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
+                                            FilterChip(selected=responsibility==v.name,onClick={responsibility=v.name},label={Text(label)})
+                                    }
+                                }
+                                SetupOption("Распределение вистов","При одном вистующем жлобский вариант отдаёт запись активному защитнику; джентльменский предусматривает распределение записи при недоборе играющего. Расчёт предварительный.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for((v,label) in listOf(WhistDistribution.GREEDY to "Жлобский",WhistDistribution.GENTLEMAN to "Джентльменский"))
+                                            FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(label)})
+                                    }
+                                }
+                            }
+                            SetupSection("Распасы") {
+                                SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
+                                            FilterChip(selected=gameRaspassProgression==v.name,onClick={gameRaspassProgression=v.name},label={Text(label)})
+                                    }
+                                }
+                                for(isInitial in listOf(true,false)) SetupOption(if(isInitial)"Начальная цена" else "Максимальная цена",if(isInitial)"Очки в гору за одну взятку в первых распасах." else "Верхний предел цены одной взятки при росте стоимости распасов.") {
+                                    var expanded by remember { mutableStateOf(false) }
+                                    Box {
+                                        OutlinedButton(onClick={expanded=true}) { Text((if(isInitial)gameRaspassInitial else gameRaspassMax).toString()) }
+                                        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                            for(n in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100))
+                                                DropdownMenuItem(text={Text(n.toString())},enabled=if(isInitial)n<=gameRaspassMax else n>=gameRaspassInitial,onClick={
+                                                    if(isInitial)gameRaspassInitial=n else gameRaspassMax=n
+                                                    expanded=false
+                                                })
+                                        }
+                                    }
+                                }
+                            }
+                            SetupSection("Соперники") {
+                                for(id in 1 until playerCount) SetupOption("Соперник $id","Выберите профиль ИИ. Один профиль можно назначить нескольким игрокам. Сложность, риск и глубина задаются в настройках ИИ.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(profile in 1..3) FilterChip(selected=partyProfiles[id-1]==profile,onClick={
+                                            partyProfiles[id-1]=profile
+                                            preferences.edit().putInt("party_profile$id",profile).apply()
+                                        },label={Text(opponentName(profile))})
+                                    }
                                 }
                             }
                         }
-                        for(id in 1 until playerCount) ProfilePicker(id,partyProfiles[id-1]) { profile ->
-                            partyProfiles[id-1]=profile
-                            preferences.edit().putInt("party_profile$id",profile).apply()
-                        }
+                        HorizontalDivider()
                         val limit=poolLimit.toIntOrNull()
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
@@ -403,4 +423,30 @@ private fun ProfilePicker(seat:Int,profile:Int,onSelect:(Int)->Unit) {
         Text("Соперник $seat")
         for(id in 1..3) FilterChip(selected=profile==id,onClick={onSelect(id)},label={Text(opponentName(id))})
     }
+}
+
+@Composable
+private fun SetupSection(title:String,content:@Composable ColumnScope.()->Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(title,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+            HorizontalDivider()
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SetupOption(title:String,help:String,content:@Composable ()->Unit) {
+    var showHelp by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            Text(title,style=MaterialTheme.typography.titleSmall)
+            content()
+        }
+        OutlinedIconButton(onClick={showHelp=true}) {
+            Text("?",style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { contentDescription="Справка: $title" })
+        }
+    }
+    if(showHelp) AlertDialog(onDismissRequest={showHelp=false},title={Text(title)},text={Text(help)},confirmButton={TextButton(onClick={showHelp=false}){Text("Понятно")}})
 }
