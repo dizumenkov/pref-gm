@@ -295,16 +295,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
         else TableHand(if(ordering)hand-discard.toSet() else hand,if(ordering)hand-discard.toSet() else activeCards,listOfNotNull(recommended),textMode,ink,normalFace=true,slots=handSlots,onCard=::selectCard)
         }
-        Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
-                if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { if(viewingTalon) viewingTalon=false else collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                    androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
-                        val path=androidx.compose.ui.graphics.Path().apply { moveTo(size.width*0.22f,size.height*0.12f);lineTo(size.width*0.88f,size.height*0.5f);lineTo(size.width*0.22f,size.height*0.88f);close() }
-                        drawPath(path,Color(0xFFE8CE89))
-                        drawPath(path,Color(0xFFE8CE89),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
-                    }
-                    Text("Продолжить",color=Color(0xFFE8CE89),fontSize=9.sp,maxLines=1)
-                }
-            }
+        ContinueSlot((collecting || viewingTalon) && (showContinue || trickDelay==null)) { if(viewingTalon)viewingTalon=false else collecting=false }
         }
     }
 }
