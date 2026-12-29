@@ -55,7 +55,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val cards=o.hand.sortedBy { it.rank.ordinal }.let { if(o.misere) it.reversed() else it }.take(2)
                 if(o.misere) DealAction.OrderMisere(cards) else DealAction.Order(cards,requireNotNull(o.minimumContract))
             }
-            GamePhase.WHISTING -> DealAction.Defend(DefenseChoice.WHIST)
+            GamePhase.WHISTING -> DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
             GamePhase.PLAYING -> DealAction.Play(o.legalCards.minBy { it.rank.ordinal })
             else -> return@LaunchedEffect
         }
@@ -92,6 +92,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=ink,fontSize=13.sp)
                     observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
+                    observation.defenseChoices[id]?.let { Text(if(it==DefenseChoice.WHIST)"Вист" else "Пас",color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
                     else if(textMode) Text("${counts.getValue(id)} закрытых карт",color=ink)
                     else Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -143,7 +144,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }) { Text("Заказать") }
                     }
                 }
-                GamePhase.WHISTING -> if(myTurn) Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text("Вист") }
+                GamePhase.WHISTING -> if(myTurn) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text("Вист") }
+                    if(DefenseChoice.PASS in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.PASS))}) { Text("Пас") }
+                }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=ink)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -154,7 +158,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 }
                 GamePhase.DEAL_COMPLETED -> {
-                    Text("Раздача завершена",color=ink)
+                    Text(if((controller.result() as? RoundResult.Ordinary)?.result?.conceded==true) "Оба пас — игра принята" else "Раздача завершена",color=ink)
                     if(!collecting) Button(onClick=onNext) { Text("Следующая раздача") }
                     if(collecting) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         for(played in lastCards) Text(cardLabel(played.card),color=ink)
