@@ -171,7 +171,7 @@ fun PrefApp() {
                     val settings=gameSettings
                     val current=controller
                     if(finished) { Button(onClick={screen="settlement"}) { Text("Итоги партии") } }
-                    else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
+                    else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
                         onCompleted={ result -> if(results.size<round) results=results+result },
                         onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
                             val board=SessionScoring.preview(settings,results,scorePolicy)
