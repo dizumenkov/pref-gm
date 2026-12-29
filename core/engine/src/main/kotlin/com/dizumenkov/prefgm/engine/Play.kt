@@ -2,8 +2,8 @@ package com.dizumenkov.prefgm.engine
 import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.rules.*
 
-data class DealResult(val declarer: Int, val contract: Contract, val tricks: Map<Int, Int>) {
-    val made: Boolean get() = tricks.getValue(declarer) >= contract.tricks
+data class DealResult(val declarer: Int, val contract: Contract, val tricks: Map<Int, Int>, val defenseChoices: Map<Int,DefenseChoice> = emptyMap(), val conceded: Boolean = false) {
+    val made: Boolean get() = conceded || tricks.getValue(declarer) >= contract.tricks
 }
 class PlayState private constructor(
     val order: List<Int>,
@@ -37,7 +37,7 @@ class PlayState private constructor(
             val order = deal.hands.keys.toList()
             require(order.size == 3 && ordered.playerId in order)
             require(defense.declarer == ordered.playerId && defense.defenders.toSet() == order.filterNot { it == ordered.playerId }.toSet())
-            require(defense.bothWhist) { "Only two whisting defenders are supported yet" }
+            require(defense.complete && DefenseChoice.WHIST in defense.choices.values)
             val original = deal.hands.getValue(ordered.playerId) + deal.talon
             require(ordered.cards.size == 10 && ordered.discard.size == 2 &&
                 (ordered.cards + ordered.discard).size == (ordered.cards + ordered.discard).distinct().size &&
