@@ -92,6 +92,7 @@ fun PrefApp() {
             when (screen) {
                 "menu" -> {
                     Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
+                    Text("Версия 1.0.0-rc1",style=MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { screen = "newgame" }) { Text("Новая игра") }
                         Button(enabled=savedParty!=null,onClick={
@@ -122,7 +123,7 @@ fun PrefApp() {
                         Text("Новая партия — настройки",style=MaterialTheme.typography.titleLarge)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка")) {
-                                FilterChip(selected=variant==kind.name,onClick={variant=kind.name},label={Text(label)})
+                                FilterChip(selected=variant==kind.name,enabled=kind!=GameVariant.ROSTOV,onClick={variant=kind.name},label={Text(if(kind==GameVariant.ROSTOV) "$label (в разработке)" else label)})
                             }
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -189,7 +190,7 @@ fun PrefApp() {
                                 screen="game"
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(enabled=limit!=null && limit>0,onClick={if(savedParty!=null)confirmReplace=true else startParty()}) { Text("Начать партию") }
+                            Button(enabled=limit!=null && limit>0 && variant!=GameVariant.ROSTOV.name,onClick={if(savedParty!=null)confirmReplace=true else startParty()}) { Text("Начать партию") }
                             if(confirmReplace) AlertDialog(onDismissRequest={confirmReplace=false},title={Text("Начать новую партию?")},text={Text("Предыдущее сохранение будет заменено после первой завершённой раздачи новой партии.")},confirmButton={TextButton(onClick={confirmReplace=false;startParty()}){Text("Начать")}},dismissButton={TextButton(onClick={confirmReplace=false}){Text("Отмена")}})
                             TextButton(onClick={back()}) { Text("Назад") }
                         }
