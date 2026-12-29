@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit) {
     var viewingTalon by remember(controller) { mutableStateOf(controller.phase==GamePhase.DISCARD) }
     var collecting by remember(controller) { mutableStateOf(false) }
     var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
@@ -47,7 +47,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         revision++
         if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
-    LaunchedEffect(controller,revision,collecting,viewingTalon) {
+    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay) {
         if(viewingTalon) {
             if(trickDelay!=null) { delay(trickDelay); viewingTalon=false }
             return@LaunchedEffect
@@ -163,6 +163,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 controller.undo(0);hint=null;revision++
             }) { Text("Отмена хода",color=ink) }
             if(useHints && myTurn && observation.phase in listOf(GamePhase.AUCTION,GamePhase.DISCARD,GamePhase.WHISTING,GamePhase.PLAYING)) TextButton(onClick={hintRequested=true},enabled=!hintRequested && hint==null) { Text("Подсказка",color=ink) }
+            TableSpeed(speed,onSpeedChange,ink)
             TextButton(onClick=onPool){Text("Пулька",color=ink)}
             TextButton(onClick=onBack){Text("Выход",color=ink)}
         }
