@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.WhistResponsibility
 import com.dizumenkov.prefgm.scoring.WhistDistribution
-import com.dizumenkov.prefgm.scoring.PoolClosure
 import com.dizumenkov.prefgm.scoring.Settlement
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
@@ -264,7 +263,7 @@ fun PrefApp() {
                         } },
                         onNext={ if(!saving && failedCheckpoint==null && current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
                             val board=SessionScoring.preview(settings,results,scorePolicy)
-                            if(scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,settings.pulyaLimit)) {
+                            if(SessionScoring.isFinished(settings,board,scorePolicy)) {
                                 if(clearCheckpoint()){finished=true;controller=null;screen="settlement"}
                             } else {
                             controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon)

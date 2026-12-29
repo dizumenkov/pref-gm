@@ -21,6 +21,23 @@ class AuditRegressionTest {
         assertFalse(SessionScoring.isFinished(setting,board,p.copy(finishAtLimit=false)))
         assertEquals(-40.0,SessionScoring.settle(setting,board,p).balances.getValue(0).decimal())
     }
+    @Test fun finishDependsOnFinishAtLimitNotOnClosure() {
+        val setting=settings(GameVariant.SOCHI)
+        val full=ScoreBoard(listOf(PlayerScore(0,10),PlayerScore(1,10),PlayerScore(2,10)))
+        for(closure in listOf(false,true)) {
+            val p=SessionScorePolicy(experimentalClosure=closure,finishAtLimit=true,rulesRevision=2)
+            assertTrue(SessionScoring.isFinished(setting,full,p))
+            assertFalse(SessionScoring.isFinished(setting,full,p.copy(finishAtLimit=false)))
+        }
+    }
+    @Test fun leningradStaleClosureFlagStillUsesCombinedLimit() {
+        val setting=settings(GameVariant.LENINGRAD)
+        val uneven=ScoreBoard(listOf(PlayerScore(0,20),PlayerScore(1,10),PlayerScore(2,0)))
+        val short=ScoreBoard(listOf(PlayerScore(0,20),PlayerScore(1,9),PlayerScore(2,0)))
+        val p=SessionScorePolicy(experimentalClosure=true,finishAtLimit=true,rulesRevision=2)
+        assertTrue(SessionScoring.isFinished(setting,uneven,p))
+        assertFalse(SessionScoring.isFinished(setting,short,p))
+    }
     @Test fun revisedCompensationAndSecondWhistObligation() {
         val setting=settings(GameVariant.SOCHI)
         val c=Contract(6,Strain.SPADES)
