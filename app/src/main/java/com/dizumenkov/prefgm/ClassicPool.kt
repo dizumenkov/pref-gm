@@ -35,13 +35,13 @@ internal fun ClassicPool(board: ScoreBoard) {
             val angle=PI/2+2*PI*i/n
             val boundary=angle+PI/n
             drawLine(ink,point(boundary,radius*.38f),point(boundary,radius),1.dp.toPx())
-            label(if(player.playerId==0)"Вы" else "С${player.playerId}",point(angle,radius*1.05f))
+            label(if(player.playerId==0)"Вы" else opponentName(player.playerId),point(angle,radius*1.05f))
             label("Г: ${player.mountain}",point(angle,radius*.84f))
             label("П: ${player.pulya}",point(angle,radius*.54f))
             val others=board.players.filter { it.playerId!=player.playerId }
             for((j,other) in others.withIndex()) {
                 val a=angle+(j-(others.size-1)/2.0)*(PI/n)*.62
-                label("С${other.playerId}: ${player.whists[other.playerId] ?: 0}",point(a,radius*.27f))
+                label("${opponentName(other.playerId)}: ${player.whists[other.playerId] ?: 0}",point(a,radius*.27f))
             }
         }
     }
