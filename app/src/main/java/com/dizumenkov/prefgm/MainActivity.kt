@@ -144,10 +144,10 @@ fun PrefApp() {
                         }
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             if(setupTab==0) SetupSection("Основные параметры") {
-                                SetupOption("Разновидность","Сочинка и Ленинградка используют предварительные правила расчёта. В Ленинградке гора и висты удваиваются. Ростовка пока недоступна.") {
+                                SetupOption("Разновидность","Сочинка: ответственный и жлобский вист. Ленинградка: двойная запись горы и вистов, общая пуля без помощи. Ростовка: распасы в вистах по 5 за взятку. Профили расчёта требуют приёмки.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка"))
-                                            FilterChip(selected=variant==kind.name,enabled=kind!=GameVariant.ROSTOV,onClick={variant=kind.name},label={Text(label)})
+                                            FilterChip(selected=variant==kind.name,onClick={variant=kind.name;responsibility=if(kind==GameVariant.SOCHI)WhistResponsibility.FULL.name else WhistResponsibility.HALF.name;distribution=if(kind==GameVariant.SOCHI)WhistDistribution.GREEDY.name else WhistDistribution.GENTLEMAN.name;if(kind==GameVariant.LENINGRAD)experimentalClosure=false},label={Text(label)})
                                     }
                                 }
                                 SetupOption("Количество игроков","При трёх игроках играют все. При четырёх сдающий пропускает раздачу; сдача переходит по кругу.") {
@@ -164,8 +164,8 @@ fun PrefApp() {
                                 SetupOption("Перебиваемый мизер","Если включено, мизер можно перебить контрактом на девять или десять взяток. Если выключено, мизер не перебивается.") { Switch(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it}) }
                             }
                             if(setupTab==2) SetupSection("Подсчёт очков") {
-                                SetupOption("Закрытие пули и помощь (экспериментально)","Излишек пули передаётся игроку с наименьшей незакрытой пулей, за очко помощи начисляется 10 вистов. Автоматическое завершение включается отдельной настройкой. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure,onCheckedChange={experimentalClosure=it}) }
-                                SetupOption("Завершать при заполнении пуль","Если включено, партия заканчивается, когда каждый игрок достиг размера пули, независимо от помощи. Иначе завершить партию можно вручную.") { Switch(checked=finishAtLimit,onCheckedChange={finishAtLimit=it}) }
+                                SetupOption("Закрытие пули и помощь","Излишек пули передаётся игроку с наибольшей незакрытой пулей, за очко помощи начисляется 10 вистов. Автоматическое завершение включается отдельной настройкой. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure && variant!=GameVariant.LENINGRAD.name,enabled=variant!=GameVariant.LENINGRAD.name,onCheckedChange={experimentalClosure=it}) }
+                                SetupOption("Завершать при заполнении пуль","Если включено, партия заканчивается, когда каждый игрок достиг размера пули; в Ленинградке — когда достигнут общий лимит пуль. Иначе завершить партию можно вручную.") { Switch(checked=finishAtLimit,onCheckedChange={finishAtLimit=it}) }
                                 SetupOption("Ответственность виста","Ответственный вист: полный штраф за недобор обязательных взяток. Полуответственный: уменьшенный штраф согласно текущему предварительному расчёту.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
@@ -180,6 +180,7 @@ fun PrefApp() {
                                 }
                             }
                             if(setupTab==3) SetupSection("Распасы") {
+                                if(variant==GameVariant.ROSTOV.name) Text("Ростовка: 5 вистов за взятку, без прогрессии.") else {
                                 SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
@@ -200,6 +201,7 @@ fun PrefApp() {
                                     }
                                 }
                             }
+                            }
                             if(setupTab==4) SetupSection("Соперники") {
                                 for(id in 1 until playerCount) SetupOption("Соперник $id","Выберите профиль ИИ. Один профиль можно назначить нескольким игрокам. Сложность, риск и глубина задаются в настройках ИИ.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -216,7 +218,7 @@ fun PrefApp() {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable)
-                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit)
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=2)
                                 finished=false
                                 results=emptyList()
                                 accumulatedBoard=ScoreBoard((0 until playerCount).map{PlayerScore(it)})
@@ -225,7 +227,7 @@ fun PrefApp() {
                                 screen="game"
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(enabled=limit!=null && limit>0 && variant!=GameVariant.ROSTOV.name,onClick={if(savedParty!=null)confirmReplace=true else startParty()}) { Text("Начать партию") }
+                            Button(enabled=limit!=null && limit>0,onClick={if(savedParty!=null)confirmReplace=true else startParty()}) { Text("Начать партию") }
                             if(confirmReplace) AlertDialog(onDismissRequest={confirmReplace=false},title={Text("Начать новую партию?")},text={Text("Предыдущее сохранение будет заменено после первой завершённой раздачи новой партии.")},confirmButton={TextButton(onClick={confirmReplace=false;startParty()}){Text("Начать")}},dismissButton={TextButton(onClick={confirmReplace=false}){Text("Отмена")}})
                             TextButton(onClick={back()}) { Text("Назад") }
                         }
@@ -266,7 +268,7 @@ fun PrefApp() {
                         val board=accumulatedBoard
                         if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
                         else {
-                            Text(if(scorePolicy.experimentalClosure) "Предварительный расчёт — экспериментальная помощь" else "Предварительный расчёт — без закрытия пули")
+                            Text(if(scorePolicy.experimentalClosure) "Расчёт по выбранным правилам — с помощью" else "Расчёт по выбранным правилам — без помощи")
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 for((classic,label) in listOf(false to "Табличная",true to "Классическая")) FilterChip(selected=classicPool==classic,onClick={classicPool=classic;preferences.edit().putBoolean("classic_pool",classic).apply()},label={Text(label)})
                             }
@@ -301,9 +303,9 @@ fun PrefApp() {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Итоги партии",style=MaterialTheme.typography.titleLarge)
                         Text("Завершено раздач: ${results.size}")
-                        Text(if(scorePolicy.experimentalClosure) "Предварительный взаиморасчёт с экспериментальной помощью" else "Предварительный взаиморасчёт в вистах, без закрытия пули и помощи")
+                        Text(if(scorePolicy.experimentalClosure) "Взаиморасчёт с помощью" else "Взаиморасчёт в вистах, без помощи")
                         if(board!=null) {
-                            val settlement=Settlement.calculate(board)
+                            val settlement=SessionScoring.settle(requireNotNull(gameSettings),board,scorePolicy)
                             for((id,amount) in settlement.balances) {
                                 val whole=amount.numerator % amount.denominator == 0L
                                 val value=if(whole) (amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
