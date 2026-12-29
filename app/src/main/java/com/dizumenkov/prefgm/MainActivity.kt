@@ -214,7 +214,7 @@ fun PrefApp() {
                             round++
                             }
                         } },
-                        onBack={back()},onPool={returnScreen="game";screen="pulya"})
+                        onBack={back()},onPool={returnScreen="game";screen="pulya"},speed=speed,onSpeedChange={speed=it;preferences.edit().putInt("speed",it).apply()})
                     else {
                         Text("Партия не сохранена")
                         Button(onClick={back()}) { Text("К настройкам партии") }
@@ -321,7 +321,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(botSettings(1),botSettings(2)), useHints, speed != 0) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(botSettings(1),botSettings(2)), useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
