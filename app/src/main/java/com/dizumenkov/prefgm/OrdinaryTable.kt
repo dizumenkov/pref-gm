@@ -19,16 +19,27 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, onBack: () -> Unit, onPool: () -> Unit) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, onBack: () -> Unit, onPool: () -> Unit) {
+    var collecting by remember(controller) { mutableStateOf(false) }
+    var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
     var revision by remember(controller) { mutableIntStateOf(0) }
     val observation=remember(controller,revision) { controller.observe(0) }
     var discard by remember(controller,revision) { mutableStateOf(emptyList<Card>()) }
     var contract by remember(controller,revision) { mutableStateOf(observation.minimumContract) }
     fun act(id:Int,action:DealAction) {
+        val before=controller.observe(0)
         controller.dispatch(id,action)
+        if(action is DealAction.Play && before.trick.size==2) {
+            lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(id,action.card)
+            collecting=true
+        }
         revision++
     }
-    LaunchedEffect(controller,revision) {
+    LaunchedEffect(controller,revision,collecting) {
+        if(collecting) {
+            if(trickDelay!=null) { delay(trickDelay); collecting=false }
+            return@LaunchedEffect
+        }
         val id=controller.turn ?: return@LaunchedEffect
         if(id==0) return@LaunchedEffect
         delay(moveDelay)
@@ -51,7 +62,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     }
     val counts=controller.publicHandCounts()
     val talon=controller.publicTalon()
-    val myTurn=observation.turn==0
+    val myTurn=observation.turn==0 && !collecting
     val ordering=myTurn && observation.phase==GamePhase.DISCARD
     fun selectCard(card:Card) {
         if(ordering) {
@@ -98,7 +109,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
                 Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
             }
-            Text("Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
+            Text(if(collecting) "Сбор взятки" else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
+            if(collecting && showContinue) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
             when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
@@ -134,13 +146,18 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=ink)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        for(played in observation.trick) Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        for(played in if(collecting) lastCards else observation.trick) Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             Text(names[played.playerId],color=ink,fontSize=11.sp)
                             if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(38.dp,52.dp))
                         }
                     }
                 }
-                GamePhase.DEAL_COMPLETED -> Text("Раздача завершена",color=ink)
+                GamePhase.DEAL_COMPLETED -> {
+                    Text("Раздача завершена",color=ink)
+                    if(collecting) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        for(played in lastCards) Text(cardLabel(played.card),color=ink)
+                    }
+                }
                 else -> Unit
             }
             if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=12.sp)
