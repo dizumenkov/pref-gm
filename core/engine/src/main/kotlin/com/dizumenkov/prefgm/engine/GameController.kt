@@ -54,6 +54,8 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
         else listOf(DefenseChoice.WHIST,DefenseChoice.PASS)
     }
     private var play: PlayState? = null
+    private val playedHistory=mutableListOf<List<PlayedCard>>()
+    fun publicTrickHistory(): List<List<PlayedCard>> = playedHistory.map { it.toList() }
     private var low: LowTrickPlay? = null
     var phase: GamePhase = GamePhase.AUCTION
         private set
@@ -152,6 +154,8 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             }
             is DealAction.Play -> {
                 require(phase == GamePhase.PLAYING)
+                val before=(play?.trick ?: low?.trick).orEmpty()
+                val seat=requireNotNull(turn)
                 if (play != null) {
                     play = play!!.play(requireNotNull(turn),action.card)
                     if (play!!.complete) phase = GamePhase.DEAL_COMPLETED
@@ -159,6 +163,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                     low = requireNotNull(low).play(player,action.card)
                     if (low!!.complete) phase = GamePhase.DEAL_COMPLETED
                 }
+                if(before.size==2) playedHistory.add(before+PlayedCard(seat,action.card))
             }
         }
     }
