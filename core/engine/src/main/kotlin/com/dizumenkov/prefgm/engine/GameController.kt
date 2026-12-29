@@ -25,7 +25,7 @@ sealed interface RoundResult {
     data class Raspass(val result: LowTrickResult): RoundResult
     data class Misere(val result: LowTrickResult): RoundResult
 }
-class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true) {
+class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false) {
     private val deal = Dealer.deal(players, dealer, random)
     private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
@@ -33,6 +33,8 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     private var selection: TalonSelection? = null
     private var ordered: OrderedHand? = null
     private var defense: DefenseState? = null
+    private var conceded: DealResult? = null
+    fun legalDefenseChoices(): List<DefenseChoice> = if(phase != GamePhase.WHISTING) emptyList() else if(com.dizumenkov.prefgm.rules.DefensePolicy.mandatoryClosedWhist(requireNotNull(ordered).contract,stalingrad)) listOf(DefenseChoice.WHIST) else DefenseChoice.entries.toList()
     private var play: PlayState? = null
     private var low: LowTrickPlay? = null
     var phase: GamePhase = GamePhase.AUCTION
@@ -100,12 +102,17 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             }
             is DealAction.Defend -> {
                 require(phase == GamePhase.WHISTING)
-                // Do not accept unsupported branches until their rules are implemented.
-                require(action.choice == DefenseChoice.WHIST) { "Only two-whist play is supported" }
+                require(action.choice in legalDefenseChoices())
                 val next = requireNotNull(defense).choose(player,action.choice)
                 if (next.complete) {
-                    play = PlayState.start(deal,requireNotNull(ordered),next)
-                    phase = GamePhase.PLAYING
+                    if(next.choices.values.all { it == DefenseChoice.PASS }) {
+                        val hand=requireNotNull(ordered)
+                        conceded=DealResult(hand.playerId,hand.contract,emptyMap(),next.choices,true)
+                        phase=GamePhase.DEAL_COMPLETED
+                    } else {
+                        play = PlayState.start(deal,requireNotNull(ordered),next)
+                        phase = GamePhase.PLAYING
+                    }
                 }
                 defense = next
             }
@@ -123,6 +130,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     }
     fun result(): RoundResult {
         check(phase == GamePhase.DEAL_COMPLETED)
-        return play?.let { RoundResult.Ordinary(it.result()) } ?: requireNotNull(low).result().let { if (it.mode == LowTrickMode.MISERE) RoundResult.Misere(it) else RoundResult.Raspass(it) }
+        conceded?.let { return RoundResult.Ordinary(it) }
+        return play?.let { RoundResult.Ordinary(it.result().copy(defenseChoices=requireNotNull(defense).choices)) } ?: requireNotNull(low).result().let { if (it.mode == LowTrickMode.MISERE) RoundResult.Misere(it) else RoundResult.Raspass(it) }
     }
 }
