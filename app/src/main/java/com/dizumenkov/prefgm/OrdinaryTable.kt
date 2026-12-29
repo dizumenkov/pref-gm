@@ -100,7 +100,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     fun contractLabel(c:Contract):String = c.tricks.toString()+when(c.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}
     fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
 
-    val names=(0 until settings.playerCount).map { opponentName(it) }
+    val names=seatNames(settings.opponents)
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
@@ -193,7 +193,6 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             Text(if(collecting) "Сбор взятки" else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
             if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=11.sp)
-            if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.sortedBy { it.key }.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=11.sp)
 
             if(viewingTalon) {
                 // Continue is placed in the lower control row.
@@ -268,14 +267,14 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink,fontSize=13.sp)
+            Text("Вы"+(observation.tricks[0]?.let{" • взятки: $it"} ?: "")+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
 
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(66.dp),contentAlignment=Alignment.Center) {
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
-        else TableHand(hand,if(ordering)hand else activeCards,discard,textMode,ink,normalFace=observation.phase==GamePhase.AUCTION,onCard=::selectCard)
+        else TableHand(if(ordering)hand-discard.toSet() else hand,if(ordering)hand-discard.toSet() else activeCards,emptyList(),textMode,ink,normalFace=observation.phase==GamePhase.AUCTION,onCard=::selectCard)
         }
         Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
                 if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { if(viewingTalon) viewingTalon=false else collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
