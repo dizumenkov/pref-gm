@@ -81,3 +81,21 @@ internal fun TableSpeed(speed:Int, onSpeedChange:(Int)->Unit, ink:Color) {
         }
     }
 }
+
+@Composable
+internal fun ContinueSlot(visible:Boolean,onContinue:()->Unit) {
+    val gold=Color(0xFFE8CE89)
+    Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
+        if(visible) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable(onClick=onContinue),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
+                val path=androidx.compose.ui.graphics.Path().apply {
+                    moveTo(size.width*.22f,size.height*.12f);lineTo(size.width*.88f,size.height*.5f);lineTo(size.width*.22f,size.height*.88f);close()
+                }
+                drawPath(path,gold)
+                drawPath(path,gold,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            Text("Продолжить",color=gold,fontSize=9.sp,maxLines=1)
+        }
+    }
+}
