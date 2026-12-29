@@ -141,7 +141,22 @@ fun PrefApp() {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text("Результаты завершённых раздач",style=MaterialTheme.typography.titleLarge)
                         TextButton(onClick={back()}) { Text("К столу") }
-                        Text("Завершено: ${results.size}. Начисление очков пока не подключено.")
+                        Text("Завершено: ${results.size}")
+                        val board=gameSettings?.let { SessionScoring.preview(it,results) }
+                        if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
+                        else {
+                            Text("Предварительный расчёт Сочинки — без закрытия пули")
+                            Row(Modifier.fillMaxWidth()) {
+                                for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else "С${it.playerId}") })) Text(label,Modifier.weight(1f))
+                            }
+                            for(player in board.players) Row(Modifier.fillMaxWidth()) {
+                                Text(if(player.playerId==0)"Вы" else "С${player.playerId}",Modifier.weight(1f))
+                                Text(player.pulya.toString(),Modifier.weight(1f))
+                                Text(player.mountain.toString(),Modifier.weight(1f))
+                                for(other in board.players) Text(if(other.playerId==player.playerId)"—" else (player.whists[other.playerId] ?: 0).toString(),Modifier.weight(1f))
+                            }
+                            HorizontalDivider()
+                        }
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
