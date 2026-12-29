@@ -8,7 +8,9 @@ object Lookahead {
     /** Only public history, own hand, and public seat order are accepted. */
     fun choose(hand:List<Card>, trick:List<PlayedCard>, history:List<List<PlayedCard>>,
         order:List<Int>, player:Int, contract:Contract?, declarer:Int?, misere:Boolean,
-        settings:BotSettings, random:Random=Random.Default):Card? {
+        settings:BotSettings, random:Random=Random.Default,
+        knownHands:Map<Int,List<Card>> = emptyMap(), knownDead:List<Card> = emptyList(),
+        knownTalon:List<Card> = emptyList()):Card? {
         val trump=if(misere)null else contract?.strain?.trump
         val legal=TrickRules.legalCards(hand,trick,trump)
         if(legal.size<=1)return legal.firstOrNull()
@@ -28,8 +30,51 @@ object Lookahead {
                 if(trump!=null && p.card.suit!=trump)voids.add(p.playerId to trump)
             }
         }
+        val fixed=other.associateWith{knownHands[it].orEmpty()}
+        val fixedCards=fixed.values.flatten()+knownDead
+        if(fixedCards.distinct().size!=fixedCards.size || fixedCards.any{it !in unknown})return null
+        val free=unknown.filter{it !in fixedCards}
+        val limits=intArrayOf(sizes.getValue(other[0])-fixed.getValue(other[0]).size,
+            sizes.getValue(other[1])-fixed.getValue(other[1]).size,2-knownDead.size)
+        if(limits.any{it<0} || limits.sum()!=free.size)return null
+        fun allowed(card:Card,slot:Int):Boolean {
+            if(slot==2)return true
+            val id=other[slot]
+            return (id to card.suit) !in voids && (card !in knownTalon || id==declarer)
+        }
+        if(other.any{id->fixed.getValue(id).any{(id to it.suit) in voids}})return null
+        val memo=mutableMapOf<List<Int>,Long>()
+        fun ways(index:Int,a:Int,b:Int,c:Int):Long {
+            if(index==free.size)return if(a==0&&b==0&&c==0)1L else 0L
+            val key=listOf(index,a,b,c)
+            return memo.getOrPut(key) {
+                val slots=intArrayOf(a,b,c)
+                (0..2).sumOf{slot->
+                    if(slots[slot]==0 || !allowed(free[index],slot))0L
+                    else {val n=slots.copyOf();n[slot]--;ways(index+1,n[0],n[1],n[2])}
+                }
+            }
+        }
+        if(ways(0,limits[0],limits[1],limits[2])==0L)return null
+        fun sample():Map<Int,List<Card>> {
+            val groups=other.map{fixed.getValue(it).toMutableList()}
+            val slots=limits.copyOf()
+            for((index,card) in free.withIndex()) {
+                val weights=(0..2).map{slot->
+                    if(slots[slot]==0 || !allowed(card,slot))0L else {
+                        val n=slots.copyOf();n[slot]--;ways(index+1,n[0],n[1],n[2])
+                    }
+                }
+                var pick=random.nextLong(weights.sum())
+                var slot=0
+                while(pick>=weights[slot]){pick-=weights[slot];slot++}
+                slots[slot]--
+                if(slot<2)groups[slot].add(card)
+            }
+            return mapOf(player to hand,other[0] to groups[0],other[1] to groups[1])
+        }
         val samples=if(settings.difficulty==Difficulty.HARD) 8+settings.analysisDepth*40/100 else 4+settings.analysisDepth*12/100
-        val horizon=if(settings.difficulty==Difficulty.HARD) 2+settings.analysisDepth*4/100 else 1+settings.analysisDepth*2/100
+        val horizon=if(contract!=null || misere) 10 else if(settings.difficulty==Difficulty.HARD) 2+settings.analysisDepth*4/100 else 1+settings.analysisDepth*2/100
         val totals=legal.associateWith{0.0}.toMutableMap()
         val squares=legal.associateWith{0.0}.toMutableMap()
         var accepted=0
@@ -40,13 +85,9 @@ object Lookahead {
             player==declarer -> if(winner==player)1.0 else 0.0
             else -> if(winner!=declarer)1.0 else 0.0
         }
-        repeat(samples*12) {
-            if(accepted>=samples)return@repeat
-            val shuffled=unknown.shuffled(random)
-            val first=shuffled.take(sizes.getValue(other[0]))
-            val second=shuffled.drop(first.size).take(sizes.getValue(other[1]))
-            if(first.any{(other[0] to it.suit) in voids} || second.any{(other[1] to it.suit) in voids})return@repeat
-            val world=mapOf(player to hand,other[0] to first,other[1] to second)
+        val already=history.count{it.size==3 && TrickRules.winner(it,trump)==declarer}
+        repeat(samples) {
+            val world=sample()
             accepted++
             for(candidate in legal) {
                 val hands=world.mapValues{it.value.toMutableList()}
@@ -55,6 +96,7 @@ object Lookahead {
                 var completed=0
                 var score=0.0
                 var discount=1.0
+                var declarerTaken=already
                 while(completed<horizon) {
                     val h=hands.getValue(actor)
                     if(h.isEmpty())break
@@ -79,11 +121,18 @@ object Lookahead {
                     h.remove(card);current.add(PlayedCard(actor,card))
                     if(current.size==3) {
                         val winner=TrickRules.winner(current,trump)
+                        if(winner==declarer)declarerTaken++
                         val value=reward(winner)
                         score+=discount*value
                         
                         discount*=.88;completed++;current=mutableListOf();actor=winner
                     } else actor=next(actor)
+                }
+                if(contract!=null) {
+                    val made=declarerTaken>=contract.tricks
+                    score+=if((player==declarer)==made) 8.0 else -8.0
+                } else if(misere) {
+                    score+=if((player==declarer)==(declarerTaken==0)) 8.0 else -8.0
                 }
                 totals[candidate]=totals.getValue(candidate)+score
                 squares[candidate]=squares.getValue(candidate)+score*score
