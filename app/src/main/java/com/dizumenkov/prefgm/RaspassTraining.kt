@@ -41,6 +41,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
+    var undoState by remember { mutableStateOf<LowTrickPlay?>(null) }
     var hint by remember { mutableStateOf<RaspassHint?>(null) }
     var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
@@ -52,6 +53,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         hint = null
         val old = state
         val next = old.play(old.turn,card)
+        undoState = if (old.turn == 0 && next.completed == old.completed) old else null
         if (next.completed > old.completed) {
             collecting = true
             lastCards = old.trick + PlayedCard(old.turn,card)
@@ -65,6 +67,12 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             totals = totals.mapValues { (id,value) -> value + delta.getValue(id) }
         }
     }
+    fun undoMove() {
+        val previous = undoState ?: return
+        undoState = null
+        hint = null
+        state = previous
+    }
     LaunchedEffect(state, collecting) {
         if (collecting) {
             if (trickDelay != null) {
@@ -74,7 +82,9 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             return@LaunchedEffect
         }
         if (!state.complete && state.turn != 0) {
-            delay(moveDelay)
+            val pending = state
+            delay(if (undoState != null) maxOf(moveDelay, 2000L) else moveDelay)
+            if (state !== pending || collecting) return@LaunchedEffect
             move(RaspassBot.choose(state.hands.getValue(state.turn), state.trick, history, difficulties[state.turn-1]))
         }
     }
@@ -104,6 +114,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 Text("Распасы №$round • цена ${policy.price(round)}")
                 Spacer(Modifier.weight(1f))
                 if (collecting && showContinue) Button(onClick={ collecting=false }) { Text("Продолжить") }
+                if (undoState != null) TextButton(onClick={undoMove()}) { Text("Отменить ход") }
                 if (useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка") }
                 TextButton(onClick=onBack) { Text("Выход") }
             }
@@ -119,6 +130,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                     lastTrick=""
                     lastCards=emptyList()
                     history=emptyList()
+                    undoState=null
                     state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
                 }) { Text("Следующие распасы") }
             } else {
@@ -141,7 +153,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Spacer(Modifier.weight(1f))
             Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
             if (collecting && showContinue) Button(onClick={ collecting=false }) { Text("Продолжить") }
-            if (useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка",color=if(legal.isNotEmpty()) white else Color.Gray) }
+            if (undoState != null) TextButton(onClick={undoMove()}) { Text("Отменить ход") }
+                if (useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка",color=if(legal.isNotEmpty()) white else Color.Gray) }
             TextButton(onClick=onBack) { Text("Выход",color=white) }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -178,6 +191,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 lastTrick=""
                 lastCards=emptyList()
                     history=emptyList()
+                    undoState=null
                 state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
             }) { Text("Следующие распасы") }
         }
