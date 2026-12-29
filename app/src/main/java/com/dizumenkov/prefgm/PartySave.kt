@@ -14,7 +14,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
             put("stalingrad",settings.stalingrad);put("misere",settings.misereOverbiddable);put("dealer",nextDealer)
             put("bots",JSONArray().apply { settings.opponents.forEach { b->put(JSONObject().put("name",b.name).put("difficulty",b.difficulty.name).put("risk",b.riskLevel).put("depth",b.analysisDepth)) } })
             put("responsibility",policy.responsibility.name);put("distribution",policy.distribution.name)
-            put("initial",policy.raspass.initial);put("maximum",policy.raspass.maximum);put("progression",policy.raspass.progression.name);put("closure",policy.experimentalClosure)
+            put("initial",policy.raspass.initial);put("maximum",policy.raspass.maximum);put("progression",policy.raspass.progression.name);put("closure",policy.experimentalClosure);put("finishAtLimit",policy.finishAtLimit)
             put("results",JSONArray().apply { results.forEach { result ->
                 put(JSONObject().apply {
                     when(result) {
@@ -32,7 +32,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
             val bots=j.getJSONArray("bots")
             val settings=GameSettings(GameVariant.valueOf(j.getString("variant")),j.getInt("count"),j.getInt("limit"),
                 (0 until bots.length()).map { i-> val b=bots.getJSONObject(i);BotSettings(b.getString("name"),Difficulty.valueOf(b.getString("difficulty")),b.getInt("risk"),b.getInt("depth")) },j.getBoolean("stalingrad"),j.getBoolean("misere"))
-            val policy=SessionScorePolicy(WhistResponsibility.valueOf(j.getString("responsibility")),WhistDistribution.valueOf(j.getString("distribution")),RaspassPolicy(j.getInt("initial"),RaspassProgression.valueOf(j.getString("progression")),j.getInt("maximum")),j.getBoolean("closure"))
+            val policy=SessionScorePolicy(WhistResponsibility.valueOf(j.getString("responsibility")),WhistDistribution.valueOf(j.getString("distribution")),RaspassPolicy(j.getInt("initial"),RaspassProgression.valueOf(j.getString("progression")),j.getInt("maximum")),j.getBoolean("closure"),j.optBoolean("finishAtLimit",j.getBoolean("closure")))
             val array=j.getJSONArray("results")
             val results=(0 until array.length()).map { i->
                 val d=array.getJSONObject(i);val t=d.getJSONObject("tricks");val tricks=t.keys().asSequence().associate { it.toInt() to t.getString(it).toInt() }
