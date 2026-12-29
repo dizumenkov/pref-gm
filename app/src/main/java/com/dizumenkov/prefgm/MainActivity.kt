@@ -1,6 +1,9 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import android.app.Activity
 import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.engine.*
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +50,12 @@ fun PrefApp() {
     var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
     var bot2 by remember { mutableStateOf(preferences.getInt("bot2",1).coerceIn(0,2)) }
     var screen by remember { mutableStateOf("menu") }
+    DisposableEffect(screen) {
+        val activity=context as? Activity
+        val bars=activity?.let { WindowCompat.getInsetsController(it.window,it.window.decorView) }
+        if(screen=="game" || screen=="raspass") bars?.hide(WindowInsetsCompat.Type.statusBars()) else bars?.show(WindowInsetsCompat.Type.statusBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.statusBars()) }
+    }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
     var initial by rememberSaveable { mutableStateOf(preferences.getString("raspass_initial","1") ?: "1") }
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
