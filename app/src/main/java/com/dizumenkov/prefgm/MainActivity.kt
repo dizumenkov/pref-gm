@@ -2,6 +2,7 @@ package com.dizumenkov.prefgm
 
 import android.os.Bundle
 import com.dizumenkov.prefgm.model.*
+import com.dizumenkov.prefgm.engine.GameController
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +49,7 @@ fun PrefApp() {
     var misereOverbiddable by rememberSaveable { mutableStateOf(true) }
     var bot3 by rememberSaveable { mutableStateOf(1) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
+    var controller by remember { mutableStateOf<GameController?>(null) }
     fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
@@ -109,10 +111,21 @@ fun PrefApp() {
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
+                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable)
                                 screen="game"
                             }) { Text("Начать партию") }
                             TextButton(onClick={back()}) { Text("Назад") }
                         }
+                    }
+                }
+                "game" -> {
+                    val settings=gameSettings
+                    val current=controller
+                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,
+                        onBack={back()},onPool={returnScreen="game";screen="pulya"})
+                    else {
+                        Text("Партия не сохранена")
+                        Button(onClick={back()}) { Text("К настройкам партии") }
                     }
                 }
                 "raspassSetup" -> {
