@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
 fun PrefApp() {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
+    var classicPool by remember { mutableStateOf(preferences.getBoolean("classic_pool",false)) }
     var useHints by remember { mutableStateOf(preferences.getBoolean("use_hints", true)) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
@@ -196,6 +197,10 @@ fun PrefApp() {
                         if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
                         else {
                             Text(if(scorePolicy.experimentalClosure) "Предварительный расчёт — экспериментальная помощь" else "Предварительный расчёт — без закрытия пули")
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                for((classic,label) in listOf(false to "Табличная",true to "Классическая")) FilterChip(selected=classicPool==classic,onClick={classicPool=classic;preferences.edit().putBoolean("classic_pool",classic).apply()},label={Text(label)})
+                            }
+                            if(classicPool) ClassicPool(board) else {
                             Row(Modifier.fillMaxWidth()) {
                                 for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else "С${it.playerId}") })) Text(label,Modifier.weight(1f))
                             }
@@ -204,6 +209,7 @@ fun PrefApp() {
                                 Text(player.pulya.toString(),Modifier.weight(1f))
                                 Text(player.mountain.toString(),Modifier.weight(1f))
                                 for(other in board.players) Text(if(other.playerId==player.playerId)"—" else (player.whists[other.playerId] ?: 0).toString(),Modifier.weight(1f))
+                            }
                             }
                             HorizontalDivider()
                             Button(enabled=results.isNotEmpty() && !finished,onClick={confirmFinish=true}) { Text("Завершить партию и рассчитать") }
