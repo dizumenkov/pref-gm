@@ -29,7 +29,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     var viewingTalon by remember(controller) { mutableStateOf(controller.phase==GamePhase.DISCARD) }
     var collecting by remember(controller) { mutableStateOf(false) }
     var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
-    var hint by remember(controller) { mutableStateOf<Card?>(null) }
+    var hint by remember(controller) { mutableStateOf<String?>(null) }
+    var hintRequested by remember(controller) { mutableStateOf(false) }
     var revision by remember(controller) { mutableIntStateOf(0) }
     val observation=remember(controller,revision) { controller.observe(0) }
     var discard by remember(controller,revision) { mutableStateOf(emptyList<Card>()) }
@@ -38,7 +39,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val before=controller.observe(0)
         controller.dispatch(id,action)
         if(before.phase==GamePhase.AUCTION && controller.phase==GamePhase.DISCARD) viewingTalon=true
-        hint=null
+        hint=null;hintRequested=false
         if(action is DealAction.Play && before.trick.size==2) {
             lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(requireNotNull(before.turn),action.card)
             collecting=true
@@ -104,9 +105,53 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
     val variant=when(settings.variant){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}
-    hint?.let { card ->
-        AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендуемый ход")},
-            text={Text(cardLabel(card)+" — рекомендация ИИ на основании доступных карт и истории взяток.")},
+    LaunchedEffect(controller,revision,hintRequested) {
+        if(!hintRequested || !useHints || !myTurn) return@LaunchedEffect
+        val o=controller.observe(requireNotNull(controller.turn))
+        val profile=BotSettings("Советник",Difficulty.HARD,50,100)
+        val history=controller.publicTrickHistory()
+        val defense=controller.legalDefenseChoices()
+        val choosingMode=controller.awaitingDefenseMode()
+        val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
+        val advice=withContext(Dispatchers.Default) {
+            when(o.phase) {
+                GamePhase.AUCTION -> {
+                    val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map{it.contract},profile.difficulty,profile.riskLevel)
+                    if(bid==null) "Пас. По оценке силы руки безопасная контрактная заявка не найдена. Мизер оценивайте отдельно."
+                    else "Заявка: "+contractLabel(bid)+". Оценка силы руки: "+String.format(java.util.Locale.getDefault(),"%.1f",ContractBot.strength(o.hand,bid.strain))+". Прикуп неизвестен."
+                }
+                GamePhase.DISCARD -> {
+                    val result=ContractBot.order(o.hand,o.minimumContract,o.misere,profile)
+                    "Снести: "+result.discard.joinToString(" "){cardLabel(it)}+". Заказать: "+(result.contract?.let{contractLabel(it)} ?: "Мизер")+". Рекомендация по перебору вариантов сноса."
+                }
+                GamePhase.WHISTING -> {
+                    if(choosingMode) "В открытую: можно согласовать игру обеих рук защиты. Это не гарантия выигрыша."
+                    else if(defense.size==1) "Обязательное действие: "+when(defense.first()){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}
+                    else {
+                        val strength=o.contract?.let{ContractBot.strength(o.hand,it.strain)} ?: 0.0
+                        val choice=when {
+                            strength>=2.0 && DefenseChoice.WHIST in defense -> "Вист"
+                            strength>=1.0 && DefenseChoice.HALF_WHIST in defense -> "Полвиста"
+                            DefenseChoice.PASS in defense -> "Пас"
+                            else -> "Вист"
+                        }
+                        "Рекомендация: $choice. Предварительная оценка силы защитной руки: "+String.format(java.util.Locale.getDefault(),"%.1f",strength)+"."
+                    }
+                }
+                GamePhase.PLAYING -> {
+                    val contract=if(o.misere)null else o.contract
+                    val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile)
+                    val card=simulated ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
+                    "Ход: "+cardLabel(card)+". "+if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
+                }
+                else -> null
+            }
+        }
+        hint=advice;hintRequested=false
+    }
+    hint?.let { advice ->
+        AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендация ИИ")},
+            text={Text(advice)},
             confirmButton={TextButton(onClick={hint=null}){Text("Понятно")}})
     }
     Column(Modifier.fillMaxSize().background(background,RoundedCornerShape(12.dp)).padding(6.dp),
@@ -117,10 +162,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             if(controller.canUndo(0) && !collecting) TextButton(onClick={
                 controller.undo(0);hint=null;revision++
             }) { Text("Отмена хода",color=ink) }
-            if(useHints && myTurn && observation.phase==GamePhase.PLAYING && activeCards.isNotEmpty()) TextButton(onClick={
-                val o=controller.observe(requireNotNull(controller.turn))
-                hint=ContractBot.choose(o.hand,o.trick,controller.publicTrickHistory(),if(o.misere)null else o.contract,o.declarer,o.playerId,Difficulty.HARD,o.misere)
-            }) { Text("Подсказка",color=ink) }
+            if(useHints && myTurn && observation.phase in listOf(GamePhase.AUCTION,GamePhase.DISCARD,GamePhase.WHISTING,GamePhase.PLAYING)) TextButton(onClick={hintRequested=true},enabled=!hintRequested && hint==null) { Text("Подсказка",color=ink) }
             TextButton(onClick=onPool){Text("Пулька",color=ink)}
             TextButton(onClick=onBack){Text("Выход",color=ink)}
         }
