@@ -21,6 +21,9 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.ai.RaspassBot
+import com.dizumenkov.prefgm.ai.RaspassAdvisor
+import com.dizumenkov.prefgm.ai.RaspassHint
+import com.dizumenkov.prefgm.ai.HintReason
 
 private fun handSuitOrder(suit: Suit): Int = when(suit) {
     Suit.SPADES -> 0
@@ -38,6 +41,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
+    var hint by remember { mutableStateOf<RaspassHint?>(null) }
     var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<List<PlayedCard>>()) }
@@ -45,6 +49,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = listOf("Вы","Соперник 1","Соперник 2")
     fun move(card: Card) {
+        hint = null
         val old = state
         val next = old.play(old.turn,card)
         if (next.completed > old.completed) {
@@ -74,12 +79,32 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         }
     }
     val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
+    fun requestHint() {
+        if (!collecting && !state.complete && state.turn == 0) {
+            hint = RaspassAdvisor.advise(state.hands.getValue(0),state.trick,history)
+        }
+    }
+    val currentHint = hint
+    if (currentHint != null && currentHint.card in legal) {
+        AlertDialog(onDismissRequest={ hint=null },
+            title={ Text("Рекомендуемый ход: " + cardLabel(currentHint.card)) },
+            text={ Text(when(currentHint.reason) {
+                HintReason.FORCED -> "Это единственная разрешённая карта."
+                HintReason.DISCARD -> "Нет масти хода. Можно сбросить эту карту, не забирая текущую взятку."
+                HintReason.UNDERPLAY -> "Карта младше уже сыгранной старшей карты масти. Она не заберёт эту взятку."
+                HintReason.FORCED_TRICK -> "Вы ходите последним, и все разрешённые карты забирают взятку. Совет учитывает опасность оставшихся карт."
+                HintReason.LEAD_RISK -> "По открытым картам эта карта имеет низкую оценку риска. Результат зависит от ответов соперников."
+                HintReason.FOLLOW_RISK -> "Совет учитывает сыгранные карты и риск взятки. Ответ соперника неизвестен."
+            }) },
+            confirmButton={ TextButton(onClick={hint=null}) { Text("Понятно") } })
+    }
     if (textMode) {
         Column(Modifier.fillMaxSize(), verticalArrangement=Arrangement.SpaceBetween) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Распасы №$round • цена ${policy.price(round)}")
                 Spacer(Modifier.weight(1f))
                 if (collecting && trickDelay == null) Button(onClick={ collecting=false }) { Text("Продолжить") }
+                TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка") }
                 TextButton(onClick=onBack) { Text("Выход") }
             }
             Text((0..2).joinToString("   ") { id -> "${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}" })
@@ -116,6 +141,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Spacer(Modifier.weight(1f))
             Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
             if (collecting && trickDelay == null) Button(onClick={ collecting=false }) { Text("Продолжить") }
+            TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка",color=if(legal.isNotEmpty()) white else Color.Gray) }
             TextButton(onClick=onBack) { Text("Выход",color=white) }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
