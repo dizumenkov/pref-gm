@@ -340,6 +340,7 @@ fun PrefApp() {
                     }
                     TextButton(onClick = { back() }) { Text("Назад") }
                 }
+                "calculator" -> PoolCalculator(onBack={back()})
                 "bots" -> {
                     Text("Сложность соперников",style=MaterialTheme.typography.titleLarge)
                     for(id in 1..2) {
