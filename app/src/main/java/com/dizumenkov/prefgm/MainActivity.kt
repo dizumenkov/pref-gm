@@ -36,13 +36,17 @@ class MainActivity : ComponentActivity() {
 fun PrefApp() {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
+    var savedParty by remember { mutableStateOf(PartySave.decode(preferences.getString("party_checkpoint",null))) }
+    var saveError by remember { mutableStateOf(false) }
+    var confirmReplace by remember { mutableStateOf(false) }
+    fun clearCheckpoint() { if(preferences.edit().remove("party_checkpoint").commit()) savedParty=null else saveError=true }
     var classicPool by remember { mutableStateOf(preferences.getBoolean("classic_pool",false)) }
     var useHints by remember { mutableStateOf(preferences.getBoolean("use_hints", true)) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
     var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
     var bot2 by remember { mutableStateOf(preferences.getInt("bot2",1).coerceIn(0,2)) }
-    var screen by rememberSaveable { mutableStateOf("menu") }
+    var screen by remember { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
     var initial by rememberSaveable { mutableStateOf(preferences.getString("raspass_initial","1") ?: "1") }
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
@@ -66,9 +70,10 @@ fun PrefApp() {
     var round by remember { mutableIntStateOf(1) }
     var confirmFinish by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
-    fun back() { screen = if (screen == "settlement") "menu" else if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
+    fun back() { screen = if (screen == "settlement") "menu" else if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "menu" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
+        if(saveError) AlertDialog(onDismissRequest={saveError=false},title={Text("Ошибка сохранения")},text={Text("Не удалось обновить локальное сохранение.")},confirmButton={TextButton(onClick={saveError=false}){Text("Понятно")}})
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
@@ -77,7 +82,16 @@ fun PrefApp() {
                     Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { screen = "newgame" }) { Text("Новая игра") }
-                        Button(onClick = {}, enabled = false) { Text("Продолжить") }
+                        Button(enabled=savedParty!=null,onClick={
+                            savedParty?.let { saved ->
+                                gameSettings=saved.settings;scorePolicy=saved.policy;results=saved.results;round=results.size+1
+                                val board=SessionScoring.preview(saved.settings,results,scorePolicy)
+                                finished=scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,saved.settings.pulyaLimit)
+                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad)
+                                screen=if(finished)"settlement" else "game"
+                                if(finished)clearCheckpoint()
+                            }
+                        }) { Text("Продолжить") }
                         Button(onClick = { screen = "settings" }) { Text("Настройки") }
                         Button(onClick = { screen = "calculator" }) { Text("Калькулятор") }
                     }
@@ -150,8 +164,7 @@ fun PrefApp() {
                             }
                         }
                         val limit=poolLimit.toIntOrNull()
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(enabled=limit!=null && limit>0,onClick={
+                        fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
@@ -162,7 +175,10 @@ fun PrefApp() {
                                 round=1
                                 controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
                                 screen="game"
-                            }) { Text("Начать партию") }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(enabled=limit!=null && limit>0,onClick={if(savedParty!=null)confirmReplace=true else startParty()}) { Text("Начать партию") }
+                            if(confirmReplace) AlertDialog(onDismissRequest={confirmReplace=false},title={Text("Начать новую партию?")},text={Text("Предыдущее сохранение будет заменено после первой завершённой раздачи новой партии.")},confirmButton={TextButton(onClick={confirmReplace=false;startParty()}){Text("Начать")}},dismissButton={TextButton(onClick={confirmReplace=false}){Text("Отмена")}})
                             TextButton(onClick={back()}) { Text("Назад") }
                         }
                     }
@@ -172,11 +188,15 @@ fun PrefApp() {
                     val current=controller
                     if(finished) { Button(onClick={screen="settlement"}) { Text("Итоги партии") } }
                     else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
-                        onCompleted={ result -> if(results.size<round) results=results+result },
+                        onCompleted={ result -> if(results.size<round) {
+                            results=results+result
+                            val checkpoint=PartySave(settings,scorePolicy,results,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount))
+                            if(preferences.edit().putString("party_checkpoint",checkpoint.encode()).commit()) savedParty=checkpoint else saveError=true
+                        } },
                         onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
                             val board=SessionScoring.preview(settings,results,scorePolicy)
                             if(scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,settings.pulyaLimit)) {
-                                finished=true;controller=null;screen="settlement"
+                                finished=true;controller=null;clearCheckpoint();screen="settlement"
                             } else {
                             controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad)
                             round++
