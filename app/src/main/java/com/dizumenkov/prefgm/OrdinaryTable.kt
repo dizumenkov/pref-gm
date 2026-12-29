@@ -30,7 +30,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val before=controller.observe(0)
         controller.dispatch(id,action)
         if(action is DealAction.Play && before.trick.size==2) {
-            lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(id,action.card)
+            lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(requireNotNull(before.turn),action.card)
             collecting=true
         }
         revision++
@@ -41,10 +41,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             if(trickDelay!=null) { delay(trickDelay); collecting=false }
             return@LaunchedEffect
         }
-        val id=controller.turn ?: return@LaunchedEffect
+        val id=controller.actingPlayer() ?: return@LaunchedEffect
         if(id==0) return@LaunchedEffect
         delay(moveDelay)
-        val o=controller.observe(id)
+        val o=controller.observe(requireNotNull(controller.turn))
         val action=when(o.phase) {
             GamePhase.AUCTION -> {
                 val bid=o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().firstOrNull()
@@ -55,7 +55,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val cards=o.hand.sortedBy { it.rank.ordinal }.let { if(o.misere) it.reversed() else it }.take(2)
                 if(o.misere) DealAction.OrderMisere(cards) else DealAction.Order(cards,requireNotNull(o.minimumContract))
             }
-            GamePhase.WHISTING -> DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
+            GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(true) else DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
             GamePhase.PLAYING -> DealAction.Play(o.legalCards.minBy { it.rank.ordinal })
             else -> return@LaunchedEffect
         }
@@ -63,12 +63,14 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     }
     val counts=controller.publicHandCounts()
     val talon=controller.publicTalon()
-    val myTurn=observation.turn==0 && !collecting
+    val myTurn=controller.actingPlayer()==0 && !collecting
+    val activeCards=if(myTurn && observation.phase==GamePhase.PLAYING) controller.observe(requireNotNull(controller.turn)).legalCards else emptyList()
+    val openHands=controller.openHands()
     val ordering=myTurn && observation.phase==GamePhase.DISCARD
     fun selectCard(card:Card) {
         if(ordering) {
             discard=if(card in discard) discard-card else if(discard.size<2) discard+card else discard
-        } else if(myTurn && card in observation.legalCards) act(0,DealAction.Play(card))
+        } else if(myTurn && card in activeCards) act(0,DealAction.Play(card))
     }
     fun contractLabel(c:Contract):String = c.tricks.toString()+when(c.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}
     fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
@@ -94,6 +96,15 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
                     observation.defenseChoices[id]?.let { Text(when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"},color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
+                    else if(id in openHands) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                            for(card in openHands.getValue(id).sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))) {
+                                val enabled=myTurn && observation.turn==id && card in activeCards
+                                if(textMode) Text(cardLabel(card),color=ink,modifier=Modifier.clickable(enabled=enabled){selectCard(card)})
+                                else TrainingCard(card,true,if(enabled) ({selectCard(card)}) else null,Modifier.size(28.dp,40.dp))
+                            }
+                        }
+                    }
                     else if(textMode) Text("${counts.getValue(id)} закрытых карт",color=ink)
                     else Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         repeat(counts.getValue(id)) { Box(Modifier.size(10.dp,19.dp).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp))) }
@@ -111,7 +122,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
                 Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
             }
-            Text(if(collecting) "Сбор взятки" else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
+            Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
             if(collecting && showContinue) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
             when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
@@ -144,7 +155,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }) { Text("Заказать") }
                     }
                 }
-                GamePhase.WHISTING -> if(myTurn) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                GamePhase.WHISTING -> if(myTurn && controller.awaitingDefenseMode()) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={act(0,DealAction.ChooseOpen(true))}) { Text("В открытую") }
+                    Button(onClick={act(0,DealAction.ChooseOpen(false))}) { Text("В закрытую") }
+                } else if(myTurn) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text(if(controller.awaitingReturnWhist()) "Вернуть вист" else "Вист") }
                     if(DefenseChoice.HALF_WHIST in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.HALF_WHIST))}) { Text("Полвиста") }
                     if(DefenseChoice.PASS in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.PASS))}) { Text(if(controller.awaitingReturnWhist()) "Подтвердить полвиста" else "Пас") }
