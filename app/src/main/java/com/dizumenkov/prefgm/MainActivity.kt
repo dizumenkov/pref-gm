@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.WhistResponsibility
 import com.dizumenkov.prefgm.scoring.WhistDistribution
+import com.dizumenkov.prefgm.scoring.PoolClosure
 import com.dizumenkov.prefgm.scoring.Settlement
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
@@ -56,6 +57,7 @@ fun PrefApp() {
     var gameRaspassInitial by rememberSaveable { mutableStateOf(1) }
     var gameRaspassMax by rememberSaveable { mutableStateOf(100) }
     var gameRaspassProgression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
+    var experimentalClosure by rememberSaveable { mutableStateOf(false) }
     var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
     var controller by remember { mutableStateOf<GameController?>(null) }
@@ -109,6 +111,10 @@ fun PrefApp() {
                             Text("Перебиваемый мизер")
                         }
                         Text("Правила счёта (предварительные)")
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(checked=experimentalClosure,onCheckedChange={experimentalClosure=it})
+                            Text("Экспериментальное закрытие пули и помощь")
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
                                 FilterChip(selected=responsibility==v.name,onClick={responsibility=v.name},label={Text(label)})
@@ -149,7 +155,7 @@ fun PrefApp() {
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
-                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax))
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure)
                                 finished=false
                                 results=emptyList()
                                 round=1
@@ -167,8 +173,13 @@ fun PrefApp() {
                     else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
                         onCompleted={ result -> if(results.size<round) results=results+result },
                         onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
+                            val board=SessionScoring.preview(settings,results,scorePolicy)
+                            if(scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,settings.pulyaLimit)) {
+                                finished=true;controller=null;screen="settlement"
+                            } else {
                             controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad)
                             round++
+                            }
                         } },
                         onBack={back()},onPool={returnScreen="game";screen="pulya"})
                     else {
@@ -184,7 +195,7 @@ fun PrefApp() {
                         val board=gameSettings?.let { SessionScoring.preview(it,results,scorePolicy) }
                         if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
                         else {
-                            Text("Предварительный расчёт — без закрытия пули")
+                            Text(if(scorePolicy.experimentalClosure) "Предварительный расчёт — экспериментальная помощь" else "Предварительный расчёт — без закрытия пули")
                             Row(Modifier.fillMaxWidth()) {
                                 for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else "С${it.playerId}") })) Text(label,Modifier.weight(1f))
                             }
@@ -214,7 +225,7 @@ fun PrefApp() {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Итоги партии",style=MaterialTheme.typography.titleLarge)
                         Text("Завершено раздач: ${results.size}")
-                        Text("Предварительный взаиморасчёт в вистах, без закрытия пули и помощи")
+                        Text(if(scorePolicy.experimentalClosure) "Предварительный взаиморасчёт с экспериментальной помощью" else "Предварительный взаиморасчёт в вистах, без закрытия пули и помощи")
                         if(board!=null) {
                             val settlement=Settlement.calculate(board)
                             for((id,amount) in settlement.balances) {
