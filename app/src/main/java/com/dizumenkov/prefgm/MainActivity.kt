@@ -1,7 +1,9 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
-import com.dizumenkov.prefgm.model.Difficulty
+import com.dizumenkov.prefgm.model.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
@@ -39,7 +41,14 @@ fun PrefApp() {
     var initial by rememberSaveable { mutableStateOf(preferences.getString("raspass_initial","1") ?: "1") }
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
     var progression by rememberSaveable { mutableStateOf(preferences.getString("raspass_progression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
-    fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
+    var variant by rememberSaveable { mutableStateOf(GameVariant.SOCHI.name) }
+    var playerCount by rememberSaveable { mutableStateOf(3) }
+    var poolLimit by rememberSaveable { mutableStateOf("10") }
+    var stalingrad by rememberSaveable { mutableStateOf(false) }
+    var misereOverbiddable by rememberSaveable { mutableStateOf(true) }
+    var bot3 by rememberSaveable { mutableStateOf(1) }
+    var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
+    fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -58,9 +67,52 @@ fun PrefApp() {
                 "newgame" -> {
                     Text("Новая игра", style = MaterialTheme.typography.headlineMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { screen = "game" }) { Text("Обычная партия") }
+                        Button(onClick = { screen = "gameSetup" }) { Text("Обычная партия") }
                         Button(onClick = { screen = "raspassSetup" }) { Text("Распасы") }
                         Button(onClick = { back() }) { Text("Назад") }
+                    }
+                }
+                "gameSetup" -> {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Новая партия — настройки",style=MaterialTheme.typography.titleLarge)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка")) {
+                                FilterChip(selected=variant==kind.name,onClick={variant=kind.name},label={Text(label)})
+                            }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("Игроков")
+                            for(n in 3..4) FilterChip(selected=playerCount==n,onClick={playerCount=n},label={Text(n.toString())})
+                            OutlinedTextField(poolLimit,{poolLimit=it},Modifier.weight(1f),label={Text("Размер пули")},singleLine=true)
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(checked=stalingrad,onCheckedChange={stalingrad=it})
+                            Text("Сталинград (6♠)")
+                            Spacer(Modifier.width(12.dp))
+                            Checkbox(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it})
+                            Text("Перебиваемый мизер")
+                        }
+                        for(id in 1 until playerCount) {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Text("Соперник $id")
+                                for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
+                                    FilterChip(selected=(when(id){1->bot1;2->bot2;else->bot3})==index,
+                                        onClick={when(id){1->bot1=index;2->bot2=index;else->bot3=index}},label={Text(label)})
+                                }
+                            }
+                        }
+                        val limit=poolLimit.toIntOrNull()
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(enabled=limit!=null && limit>0,onClick={
+                                gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
+                                    listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
+                                        BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
+                                    },stalingrad,misereOverbiddable)
+                                screen="game"
+                            }) { Text("Начать партию") }
+                            TextButton(onClick={back()}) { Text("Назад") }
+                        }
                     }
                 }
                 "raspassSetup" -> {
@@ -158,6 +210,9 @@ fun PrefApp() {
                         "calculator" -> "Калькулятор пульки"
                         else -> "Пулька"
                     }, style = MaterialTheme.typography.headlineMedium)
+                    if(screen=="game") gameSettings?.let { settings ->
+                        Text("Игроков: ${settings.playerCount} • Пуля: ${settings.pulyaLimit}")
+                    }
                     Text("Раздел в разработке")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (screen == "game") Button(onClick = { returnScreen = screen; screen = "pulya" }) { Text("Пулька") }
