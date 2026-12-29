@@ -1,6 +1,7 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
+import com.dizumenkov.prefgm.model.Difficulty
 import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
@@ -30,12 +31,14 @@ fun PrefApp() {
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
+    var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
+    var bot2 by remember { mutableStateOf(preferences.getInt("bot2",1).coerceIn(0,2)) }
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
     var initial by rememberSaveable { mutableStateOf("1") }
     var maximum by rememberSaveable { mutableStateOf("100") }
     var progression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
-    fun back() { screen = if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
+    fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -83,7 +86,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed]) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(Difficulty.entries[bot1],Difficulty.entries[bot2])) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
@@ -95,6 +98,7 @@ fun PrefApp() {
                             }, label = { Text(label) })
                         }
                     }
+                    TextButton(onClick={ screen="bots" }) { Text("Сложность соперников") }
                     Text("Скорость игры")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((index,label) in listOf("Быстрая","Обычная","Медленная","Ручная").withIndex()) {
@@ -105,6 +109,21 @@ fun PrefApp() {
                         }
                     }
                     TextButton(onClick = { back() }) { Text("Назад") }
+                }
+                "bots" -> {
+                    Text("Сложность соперников",style=MaterialTheme.typography.titleLarge)
+                    for(id in 1..2) {
+                        Text("Соперник $id")
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
+                                FilterChip(selected=(if(id==1) bot1 else bot2)==index,onClick={
+                                    if(id==1) bot1=index else bot2=index
+                                    preferences.edit().putInt("bot$id",index).apply()
+                                },label={Text(label)})
+                            }
+                        }
+                    }
+                    TextButton(onClick={screen="settings"}) { Text("Назад") }
                 }
                 else -> {
                     Text(when(screen) {
