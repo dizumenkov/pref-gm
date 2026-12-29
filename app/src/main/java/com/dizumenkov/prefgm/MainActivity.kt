@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
 fun PrefApp() {
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
-    fun back() { screen = if (screen == "pulya") returnScreen else "menu" }
+    fun back() { screen = if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -35,12 +35,21 @@ fun PrefApp() {
                 "menu" -> {
                     Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { screen = "game" }) { Text("Новая игра") }
+                        Button(onClick = { screen = "newgame" }) { Text("Новая игра") }
                         Button(onClick = {}, enabled = false) { Text("Продолжить") }
                         Button(onClick = { screen = "settings" }) { Text("Настройки") }
                         Button(onClick = { screen = "calculator" }) { Text("Калькулятор") }
                     }
                 }
+                "newgame" -> {
+                    Text("Новая игра", style = MaterialTheme.typography.headlineMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { screen = "game" }) { Text("Обычная партия") }
+                        Button(onClick = { screen = "raspass" }) { Text("Распасы") }
+                        Button(onClick = { back() }) { Text("Назад") }
+                    }
+                }
+                "raspass" -> RaspassTraining { back() }
                 else -> {
                     Text(when(screen) {
                         "game" -> "Игровой стол"
