@@ -74,7 +74,7 @@ fun PrefApp() {
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         if(saveError) AlertDialog(onDismissRequest={saveError=false},title={Text("Ошибка сохранения")},text={Text("Не удалось обновить локальное сохранение.")},confirmButton={TextButton(onClick={saveError=false}){Text("Понятно")}})
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
+        Column(Modifier.fillMaxSize().padding(padding).padding(if(screen=="game" || screen=="raspass") 2.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             when (screen) {
