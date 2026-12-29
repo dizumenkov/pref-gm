@@ -121,7 +121,7 @@ fun PrefApp() {
                 "game" -> {
                     val settings=gameSettings
                     val current=controller
-                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,
+                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],
                         onBack={back()},onPool={returnScreen="game";screen="pulya"})
                     else {
                         Text("Партия не сохранена")
