@@ -16,24 +16,25 @@ import com.dizumenkov.prefgm.model.*
 
 @Composable
 internal fun TableHand(cards:List<Card>, legal:List<Card>, selected:List<Card> = emptyList(),
-                       textMode:Boolean, ink:Color, capacity:Int=12, normalFace:Boolean=false, onCard:(Card)->Unit) {
+                       textMode:Boolean, ink:Color, capacity:Int=12, normalFace:Boolean=false, slots:List<Card> = cards, onCard:(Card)->Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(66.dp),contentAlignment=Alignment.Center) {
         val width=minOf(48.dp, ((maxWidth-((capacity-1)*4+24).dp)/capacity).coerceAtLeast(1.dp))
-        val sorted=cards.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
+        val sorted=(slots+cards).distinct().sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             for((i,card) in sorted.withIndex()) {
                 if(i>0 && sorted[i-1].suit!=card.suit) Spacer(Modifier.width(4.dp))
-                val modifier=Modifier.size(width,width*1.375f).then(if(card in selected) Modifier.border(2.dp,Color(0xFFE8CE89),RoundedCornerShape(5.dp)) else Modifier)
+                val modifier=Modifier.size(width,width*1.375f).then(if(card in selected) Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else if(card in legal && normalFace) Modifier.border(2.dp,Color(0xFF79B99A),RoundedCornerShape(5.dp)) else Modifier)
+                if(card !in cards) { Spacer(Modifier.size(width,width*1.375f));continue }
                 if(textMode) Box(modifier.clickable(enabled=card in legal){onCard(card)},contentAlignment=Alignment.Center) {
                     Text((if(card in selected)"✓" else "")+cardLabel(card),color=ink,fontSize=(width.value*0.30f).coerceAtMost(13f).sp,maxLines=1)
-                } else TrainingCard(card,normalFace || card in legal,if(card in legal) ({onCard(card)}) else null,modifier.then(if(card in legal && normalFace) Modifier.border(1.dp,Color(0xFFE8CE89),RoundedCornerShape(5.dp)) else Modifier))
+                } else TrainingCard(card,normalFace || card in legal,if(card in legal) ({onCard(card)}) else null,modifier)
             }
         }
     }
 }
 
 @Composable
-internal fun OpenTableHand(cards:List<Card>, legal:List<Card>, textMode:Boolean, ink:Color, onCard:(Card)->Unit) {
+internal fun OpenTableHand(cards:List<Card>, legal:List<Card>, textMode:Boolean, ink:Color, recommended:Card?=null, onCard:(Card)->Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
         val columns=if(maxWidth>=150.dp) 5 else 4
         val rows=((cards.size+columns-1)/columns).coerceAtLeast(1)
@@ -45,7 +46,7 @@ internal fun OpenTableHand(cards:List<Card>, legal:List<Card>, textMode:Boolean,
                     for(card in row) {
                         if(textMode) Box(Modifier.size(width,width*1.375f).clickable(enabled=card in legal){onCard(card)},contentAlignment=Alignment.Center) {
                             Text(cardLabel(card),color=ink,fontSize=(width.value*0.36f).sp,maxLines=1)
-                        } else TrainingCard(card,true,if(card in legal) ({onCard(card)}) else null,Modifier.size(width,width*1.375f))
+                        } else TrainingCard(card,true,if(card in legal) ({onCard(card)}) else null,Modifier.size(width,width*1.375f).then(if(card==recommended)Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else if(card in legal)Modifier.border(2.dp,Color(0xFF79B99A),RoundedCornerShape(5.dp)) else Modifier))
                     }
                 }
             }
