@@ -156,7 +156,7 @@ fun PrefApp() {
                         }
                         for(id in 1 until playerCount) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text("Соперник $id")
+                                Text(opponentName(id))
                                 for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
                                     FilterChip(selected=(when(id){1->bot1;2->bot2;else->bot3})==index,
                                         onClick={when(id){1->bot1=index;2->bot2=index;else->bot3=index}},label={Text(label)})
@@ -167,7 +167,7 @@ fun PrefApp() {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
-                                        BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
+                                        BotSettings(opponentName(index+1),Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure)
                                 finished=false
@@ -222,10 +222,10 @@ fun PrefApp() {
                             }
                             if(classicPool) ClassicPool(board) else {
                             Row(Modifier.fillMaxWidth()) {
-                                for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else "С${it.playerId}") })) Text(label,Modifier.weight(1f))
+                                for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else opponentName(it.playerId)) })) Text(label,Modifier.weight(1f))
                             }
                             for(player in board.players) Row(Modifier.fillMaxWidth()) {
-                                Text(if(player.playerId==0)"Вы" else "С${player.playerId}",Modifier.weight(1f))
+                                Text(if(player.playerId==0)"Вы" else opponentName(player.playerId),Modifier.weight(1f))
                                 Text(player.pulya.toString(),Modifier.weight(1f))
                                 Text(player.mountain.toString(),Modifier.weight(1f))
                                 for(other in board.players) Text(if(other.playerId==player.playerId)"—" else (player.whists[other.playerId] ?: 0).toString(),Modifier.weight(1f))
@@ -242,7 +242,7 @@ fun PrefApp() {
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
-                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else "Соперник $id")+": $n"})
+                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else opponentName(id))+": $n"})
                         }
                     }
                 }
@@ -258,7 +258,7 @@ fun PrefApp() {
                                 val whole=amount.numerator % amount.denominator == 0L
                                 val value=if(whole) (amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
                                 Row(Modifier.fillMaxWidth()) {
-                                    Text(if(id==0)"Вы" else "Соперник $id",Modifier.weight(1f))
+                                    Text(if(id==0)"Вы" else opponentName(id),Modifier.weight(1f))
                                     Text((if(amount.numerator>0)"+" else "")+value)
                                 }
                             }
@@ -344,7 +344,7 @@ fun PrefApp() {
                 "bots" -> {
                     Text("Сложность соперников",style=MaterialTheme.typography.titleLarge)
                     for(id in 1..2) {
-                        Text("Соперник $id")
+                        Text(opponentName(id))
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
                                 FilterChip(selected=(if(id==1) bot1 else bot2)==index,onClick={
