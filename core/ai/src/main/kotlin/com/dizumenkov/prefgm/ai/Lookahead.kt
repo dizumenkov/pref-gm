@@ -10,7 +10,7 @@ object Lookahead {
         order:List<Int>, player:Int, contract:Contract?, declarer:Int?, misere:Boolean,
         settings:BotSettings, random:Random=Random.Default,
         knownHands:Map<Int,List<Card>> = emptyMap(), knownDead:List<Card> = emptyList(),
-        knownTalon:List<Card> = emptyList()):Card? {
+        knownTalon:List<Card> = emptyList(), forcedHistory:List<Suit> = emptyList()):Card? {
         val trump=if(misere)null else contract?.strain?.trump
         val legal=TrickRules.legalCards(hand,trick,trump)
         if(legal.size<=1)return legal.firstOrNull()
@@ -23,9 +23,9 @@ object Lookahead {
         val sizes=other.associateWith{id->10-public.count{it.playerId==id}}
         if(sizes.values.any{it<0} || sizes.values.sum()+2!=unknown.size)return null
         val voids=mutableSetOf<Pair<Int,Suit>>()
-        for(t in history+listOf(trick)) if(t.isNotEmpty()) {
-            val lead=t.first().card.suit
-            for(p in t.drop(1)) if(p.card.suit!=lead) {
+        for((index,t) in (history+listOf(trick)).withIndex()) if(t.isNotEmpty()) {
+            val lead=forcedHistory.getOrNull(index) ?: t.first().card.suit
+            for(p in if(index<forcedHistory.size)t else t.drop(1)) if(p.card.suit!=lead) {
                 voids.add(p.playerId to lead)
                 if(trump!=null && p.card.suit!=trump)voids.add(p.playerId to trump)
             }
