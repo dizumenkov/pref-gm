@@ -3,6 +3,7 @@ package com.dizumenkov.prefgm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,12 +128,12 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Top) {
             if(observation.phase==GamePhase.AUCTION) {
-            Text("Прикуп",color=ink)
+            Text("Прикуп",color=ink,fontSize=12.sp)
             if(textMode) Text("2 закрытые карты",color=ink)
             else Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                repeat(2) { Box(Modifier.size(36.dp,48.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
+                repeat(2) { Box(Modifier.size(26.dp,32.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
             }
             } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
                 Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
