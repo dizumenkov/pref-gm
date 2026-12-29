@@ -26,7 +26,7 @@ private fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
@@ -52,8 +52,10 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     }
     LaunchedEffect(state, collecting) {
         if (collecting) {
-            delay(trickDelay)
-            collecting = false
+            if (trickDelay != null) {
+                delay(trickDelay)
+                collecting = false
+            }
             return@LaunchedEffect
         }
         if (!state.complete && state.turn != 0) {
@@ -68,6 +70,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Распасы №$round • цена ${policy.price(round)}")
                 Spacer(Modifier.weight(1f))
+                if (collecting && trickDelay == null) Button(onClick={ collecting=false }) { Text("Продолжить") }
                 TextButton(onClick=onBack) { Text("Выход") }
             }
             Text((0..2).joinToString("   ") { id -> "${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}" })
@@ -100,6 +103,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Распасы №$round • цена ${policy.price(round)}",color=white, fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
+            if (collecting && trickDelay == null) Button(onClick={ collecting=false }) { Text("Продолжить") }
             TextButton(onClick=onBack) { Text("Выход",color=white) }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
