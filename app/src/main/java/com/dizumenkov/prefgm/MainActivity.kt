@@ -4,9 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -15,21 +17,44 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme { HomeScreen() } }
+        setContent { MaterialTheme { PrefApp() } }
     }
 }
 
 @Composable
-fun HomeScreen() {
+fun PrefApp() {
+    var screen by rememberSaveable { mutableStateOf("menu") }
+    var returnScreen by rememberSaveable { mutableStateOf("menu") }
+    fun back() { screen = if (screen == "pulya") returnScreen else "menu" }
+    BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("Pref GM", style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(12.dp))
-            Text("Приложение готово к разработке")
+            verticalArrangement = Arrangement.Center) {
+            when (screen) {
+                "menu" -> {
+                    Text("Pref GM", style = MaterialTheme.typography.headlineLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { screen = "game" }) { Text("Новая игра") }
+                        Button(onClick = {}, enabled = false) { Text("Продолжить") }
+                        Button(onClick = { screen = "settings" }) { Text("Настройки") }
+                        Button(onClick = { screen = "calculator" }) { Text("Калькулятор") }
+                    }
+                }
+                else -> {
+                    Text(when(screen) {
+                        "game" -> "Игровой стол"
+                        "settings" -> "Настройки игры и счёта"
+                        "calculator" -> "Калькулятор пульки"
+                        else -> "Пулька"
+                    }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Раздел в разработке")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (screen == "game") Button(onClick = { returnScreen = screen; screen = "pulya" }) { Text("Пулька") }
+                        Button(onClick = { back() }) { Text("Назад") }
+                    }
+                }
+            }
         }
     }
 }
