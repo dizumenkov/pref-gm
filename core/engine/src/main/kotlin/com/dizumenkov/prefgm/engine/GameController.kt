@@ -54,6 +54,15 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
         else listOf(DefenseChoice.WHIST,DefenseChoice.PASS)
     }
     private var play: PlayState? = null
+    private var undoPlay: PlayState? = null
+    private var undoLow: LowTrickPlay? = null
+    private var undoOwner: Int? = null
+    fun canUndo(player:Int): Boolean = phase==GamePhase.PLAYING && undoOwner==player
+    fun undo(player:Int) {
+        require(canUndo(player))
+        play=undoPlay; low=undoLow
+        undoOwner=null; undoPlay=null; undoLow=null
+    }
     private val playedHistory=mutableListOf<List<PlayedCard>>()
     fun publicTrickHistory(): List<List<PlayedCard>> = playedHistory.map { it.toList() }
     private var low: LowTrickPlay? = null
@@ -156,6 +165,9 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 require(phase == GamePhase.PLAYING)
                 val before=(play?.trick ?: low?.trick).orEmpty()
                 val seat=requireNotNull(turn)
+                require(action.card in (play?.legalCards() ?: low?.legalCards()).orEmpty())
+                undoOwner=null; undoPlay=null; undoLow=null
+                if(before.size<2) { undoOwner=player; undoPlay=play; undoLow=low }
                 if (play != null) {
                     play = play!!.play(requireNotNull(turn),action.card)
                     if (play!!.complete) phase = GamePhase.DEAL_COMPLETED
