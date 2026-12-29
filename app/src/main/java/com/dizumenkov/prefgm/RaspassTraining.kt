@@ -17,13 +17,12 @@ private fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
     var lastTrick by remember { mutableStateOf("") }
-    var totals by remember { mutableStateOf(mapOf(0 to 0,1 to 0,2 to 0)) }
-    val policy = remember { RaspassPolicy() }
+    var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = listOf("Вы","Соперник 1","Соперник 2")
     fun move(card: Card) {
         val old = state
