@@ -1,0 +1,106 @@
+package com.dizumenkov.prefgm
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.dizumenkov.prefgm.model.*
+import com.dizumenkov.prefgm.engine.*
+import com.dizumenkov.prefgm.scoring.*
+
+@Composable
+private fun <T> Choice(label:String, value:T, options:List<T>, format:(T)->String, change:(T)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick={expanded=true}) { Text("$label: ${format(value)}") }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+            for(option in options) DropdownMenuItem(text={Text(format(option))},onClick={change(option);expanded=false})
+        }
+    }
+}
+
+@Composable
+internal fun DealCalculator(onBack:()->Unit) {
+    var count by remember { mutableIntStateOf(3) }
+    var variant by remember { mutableStateOf(GameVariant.SOCHI) }
+    var dealer by remember { mutableIntStateOf(0) }
+    var declarer by remember { mutableIntStateOf(0) }
+    var kind by remember { mutableIntStateOf(0) }
+    var contract by remember { mutableStateOf(Contract(6,Strain.SPADES)) }
+    var defense by remember { mutableIntStateOf(0) }
+    var responsibility by remember { mutableStateOf(WhistResponsibility.FULL) }
+    var distribution by remember { mutableStateOf(WhistDistribution.GREEDY) }
+    var progression by remember { mutableStateOf(RaspassProgression.CONSTANT) }
+    var price by remember { mutableIntStateOf(1) }
+    var cap by remember { mutableIntStateOf(100) }
+    var results by remember { mutableStateOf(emptyList<RoundResult>()) }
+    val taken=remember { mutableStateListOf(0,0,0,0) }
+    val active=(1..count).map{(dealer+it)%count}.filter{count==3 || it!=dealer}
+    val player=declarer.takeIf{it in active} ?: active.first()
+    val defenders=active.filter{it!=player}
+    val conceded=kind==0 && defense>=3
+    val valid=conceded || active.sumOf{taken[it]}==10
+    val settings=GameSettings(variant,count,10,(1 until count).map{BotSettings("Игрок ${it+1}",Difficulty.MEDIUM)})
+    val policy=SessionScorePolicy(responsibility,distribution,RaspassPolicy(price,progression,cap))
+    val board=SessionScoring.preview(settings,results,policy)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text("Калькулятор — по раздачам",style=MaterialTheme.typography.titleLarge)
+        Text("Предварительные правила счёта, без закрытия пули и помощи.")
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick=onBack){Text("Назад")}
+            for(n in 3..4) FilterChip(selected=count==n,enabled=results.isEmpty(),onClick={count=n;dealer=0;declarer=0},label={Text("$n игрока")})
+            Choice("Вид",variant,listOf(GameVariant.SOCHI,GameVariant.LENINGRAD),{if(it==GameVariant.SOCHI)"Сочинка" else "Ленинградка"},{variant=it})
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Choice("Вист",responsibility,WhistResponsibility.entries,{if(it==WhistResponsibility.FULL)"Ответственный" else "Полуответственный"},{responsibility=it})
+            Choice("Висты",distribution,WhistDistribution.entries,{if(it==WhistDistribution.GREEDY)"Жлобские" else "Джентльменские"},{distribution=it})
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Choice("Распасы",progression,RaspassProgression.entries,{when(it){RaspassProgression.CONSTANT->"Постоянная";RaspassProgression.ARITHMETIC->"1–2–3";RaspassProgression.GEOMETRIC->"1–2–4"}},{progression=it})
+            Choice("Цена",price,(1..10).filter{it<=cap},{it.toString()},{price=it})
+            Choice("Максимум",cap,listOf(10,20,50,100).filter{it>=price},{it.toString()},{cap=it})
+        }
+        HorizontalDivider()
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Choice("Сдающий",dealer,(0 until count).toList(),{(it+1).toString()},{dealer=it})
+            Choice("Игра",kind,listOf(0,1,2),{listOf("Контракт","Мизер","Распасы")[it]},{kind=it;defense=0})
+            if(kind!=2) Choice("Играющий",player,active,{(it+1).toString()},{declarer=it})
+        }
+        if(kind==0) {
+            Choice("Контракт",contract,Contract.all(),{it.tricks.toString()+" "+it.strain.name},{contract=it;defense=0})
+            val labels=listOf("Оба вист","Вист игрока ${defenders[0]+1}","Вист игрока ${defenders[1]+1}","Оба пас","Полвиста игрока ${defenders[1]+1}")
+            Choice("Защита",defense,if(contract.tricks<=7)(0..4).toList() else (0..3).toList(),{labels[it]},{defense=it})
+        }
+        if(!conceded) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            for(id in active) Choice("Взятки ${id+1}",taken[id],(0..10).toList(),{it.toString()},{taken[id]=it})
+        }
+        if(!valid) Text("Сумма взяток должна быть 10",color=MaterialTheme.colorScheme.error)
+        Button(enabled=valid,onClick={
+            val tricks=active.associateWith{taken[it]}
+            val result=when(kind) {
+                1->RoundResult.Misere(LowTrickResult(LowTrickMode.MISERE,player,tricks))
+                2->RoundResult.Raspass(LowTrickResult(LowTrickMode.RASPASS,null,tricks))
+                else->{
+                    val choices=defenders.mapIndexed{i,id->id to when(defense){0->DefenseChoice.WHIST;1,2->if(i==defense-1)DefenseChoice.WHIST else DefenseChoice.PASS;4->if(i==1)DefenseChoice.HALF_WHIST else DefenseChoice.PASS;else->DefenseChoice.PASS}}.toMap()
+                    RoundResult.Ordinary(DealResult(player,contract,if(conceded)emptyMap() else tricks,choices,conceded))
+                }
+            }
+            results=results+result;dealer=(dealer+1)%count;for(i in taken.indices)taken[i]=0
+        }) { Text("Добавить раздачу") }
+        Text("Раздач: ${results.size}")
+        Row {
+            TextButton(enabled=results.isNotEmpty(),onClick={results=results.dropLast(1);dealer=(dealer+count-1)%count}){Text("Удалить последнюю")}
+            TextButton(onClick={results=emptyList();dealer=0}){Text("Очистить")}
+        }
+        for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->r.result.contract.toString()+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
+        if(board!=null) {
+            HorizontalDivider()
+            val balances=Settlement.calculate(board).balances
+            for(p in board.players) Text("Игрок ${p.playerId+1}: пуля ${p.pulya}, гора ${p.mountain}, итог ${balances.getValue(p.playerId).numerator}/${count}")
+            ClassicPool(board)
+        }
+    }
+}
