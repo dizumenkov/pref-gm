@@ -48,6 +48,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
     var undoState by remember { mutableStateOf<LowTrickPlay?>(null) }
     var hint by remember { mutableStateOf<RaspassHint?>(null) }
+    var recommended by remember { mutableStateOf<Card?>(null) }
     var hintRequested by remember { mutableStateOf(false) }
     var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
@@ -58,7 +59,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = seatNames(bots)
     fun move(card: Card) {
-        hint = null; hintRequested=false
+        hint = null; hintRequested=false; recommended=null
         val old = state
         val next = old.play(old.turn,card)
         undoState = if (old.turn == 0 && next.completed == old.completed) old else null
@@ -79,7 +80,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     fun undoMove() {
         val previous = undoState ?: return
         undoState = null
-        hint = null
+        hint = null; recommended=null;hintRequested=false
         state = previous
     }
     LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay) {
@@ -132,7 +133,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 RaspassHint(card,reason)
             }
         }
-        if(state===pending && !showStats) hint=suggestion
+        if(state===pending && !showStats) {hint=suggestion;recommended=suggestion.card}
         hintRequested=false
     }
     val currentHint = hint
@@ -191,10 +192,9 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     }
     Column(Modifier.fillMaxSize().background(bg,RoundedCornerShape(12.dp)).padding(6.dp)) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Распасы №$round • цена ${policy.price(round)}",color=ink,fontSize=14.sp)
-            Spacer(Modifier.weight(1f))
+            Text("Распасы №$round • цена ${policy.price(round)}",Modifier.weight(1f),color=ink,fontSize=12.sp,maxLines=2)
             if(undoState!=null) TextButton(onClick={undoMove()}) { Text("Отмена",color=ink) }
-            if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null && !hintRequested) { Text("Подсказка",color=ink) }
+            if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null && !hintRequested) { Text(if(hintRequested)"Анализ…" else "Совет",color=ink) }
             TextButton(onClick={showStats=true}) { Text("Статистика",color=ink) }
             TableSpeed(speed,onSpeedChange,ink)
             TextButton(onClick=onBack) { Text("Выход",color=ink) }
@@ -232,7 +232,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}"+if(dealer==0)" • сдаёте" else "",color=if(legal.isNotEmpty())gold else ink,fontSize=13.sp)
         Row(Modifier.fillMaxWidth().height(66.dp),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                TableHand(state.hands.getValue(0),legal,textMode=textMode,ink=ink,capacity=10,onCard={card->if(card in legal)move(card)})
+                TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,onCard={card->if(card in legal)move(card)})
             }
             Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
                 if(collecting && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable { collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
