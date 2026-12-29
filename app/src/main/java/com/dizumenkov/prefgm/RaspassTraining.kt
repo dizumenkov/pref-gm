@@ -50,7 +50,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var showStats by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf(emptyList<Map<Int,Int>>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
-    val names = listOf("Вы","Соперник 1","Соперник 2")
+    val names = (0..2).map { opponentName(it) }
     fun move(card: Card) {
         hint = null
         val old = state
