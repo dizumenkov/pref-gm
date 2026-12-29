@@ -21,6 +21,13 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 import kotlinx.coroutines.delay
 
+private fun handSuitOrder(suit: Suit): Int = when(suit) {
+    Suit.SPADES -> 0
+    Suit.DIAMONDS -> 1
+    Suit.CLUBS -> 2
+    Suit.HEARTS -> 3
+}
+
 private fun cardLabel(c: Card): String =
     listOf("7","8","9","10","В","Д","К","Т")[c.rank.ordinal] +
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
@@ -88,7 +95,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 }) { Text("Следующие распасы") }
             } else {
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
+                    for(card in state.hands.getValue(0).sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))) {
                         OutlinedButton(onClick={ if(!collecting && !state.complete && state.turn==0 && card in state.legalCards()) move(card) },enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
                     }
                 }
@@ -144,7 +151,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         }
         if(!state.complete) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
-                for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
+                for(card in state.hands.getValue(0).sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))) {
                     TrainingCard(card,card in legal,{ if(!collecting && !state.complete && state.turn==0 && card in state.legalCards()) move(card) },Modifier.size(48.dp,66.dp))
                 }
             }
