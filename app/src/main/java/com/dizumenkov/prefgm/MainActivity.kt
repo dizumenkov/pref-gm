@@ -65,7 +65,7 @@ fun PrefApp() {
                 "raspassSetup" -> {
                     val start = initial.toIntOrNull()
                     val cap = maximum.toIntOrNull()
-                    val valid = start != null && cap != null && start in 1..cap && cap <= 1000000
+                    val valid = start != null && cap != null && start in 1..cap && cap <= 100
                     Text("Распасы — настройки", style = MaterialTheme.typography.titleLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((kind,label) in listOf(RaspassProgression.CONSTANT to "Постоянная", RaspassProgression.ARITHMETIC to "1–2–3", RaspassProgression.GEOMETRIC to "1–2–4")) {
@@ -74,9 +74,22 @@ fun PrefApp() {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(initial, { initial = it }, Modifier.weight(1f), label = { Text("Начальная цена") }, singleLine = true)
-                        OutlinedTextField(maximum, { maximum = it }, Modifier.weight(1f), label = { Text("Максимум") }, singleLine = true)
+                        Box(Modifier.weight(1f)) {
+                            var expanded by remember { mutableStateOf(false) }
+                            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Максимальная цена взятки: $maximum")
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                for (value in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100)) {
+                                    DropdownMenuItem(text = { Text(value.toString()) }, onClick = {
+                                        maximum = value.toString()
+                                        expanded = false
+                                    }, enabled = start != null && value >= start)
+                                }
+                            }
+                        }
                     }
-                    if (!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 1000000")
+                    if (!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 100")
                     else {
                         val policy = RaspassPolicy(requireNotNull(start), RaspassProgression.valueOf(progression), requireNotNull(cap))
                         Text("Цена по раздачам: " + (1..6).joinToString(" – ") { policy.price(it).toString() })
