@@ -1,6 +1,7 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
+import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
 import androidx.activity.ComponentActivity
@@ -25,6 +26,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun PrefApp() {
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
+    var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
     var initial by rememberSaveable { mutableStateOf("1") }
@@ -78,7 +82,20 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt())) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode) { back() }
+                "settings" -> {
+                    Text("Настройки", style = MaterialTheme.typography.headlineMedium)
+                    Text("Интерфейс")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((mode,label) in listOf(false to "Графический", true to "Текстовый")) {
+                            FilterChip(selected = textMode == mode, onClick = {
+                                textMode = mode
+                                preferences.edit().putBoolean("text_mode", mode).apply()
+                            }, label = { Text(label) })
+                        }
+                    }
+                    TextButton(onClick = { back() }) { Text("Назад") }
+                }
                 else -> {
                     Text(when(screen) {
                         "game" -> "Игровой стол"
