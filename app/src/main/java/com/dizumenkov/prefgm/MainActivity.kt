@@ -65,7 +65,10 @@ fun PrefApp() {
     var poolLimit by rememberSaveable { mutableStateOf("10") }
     var stalingrad by rememberSaveable { mutableStateOf(false) }
     var misereOverbiddable by rememberSaveable { mutableStateOf(true) }
-    var bot3 by rememberSaveable { mutableStateOf(1) }
+    var bot3 by remember { mutableStateOf(preferences.getInt("bot3",2).coerceIn(0,2)) }
+    val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",listOf(30,70,50)[i-1]).coerceIn(0,100)) } }
+    val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",listOf(50,50,80)[i-1]).coerceIn(0,100)) } }
+    fun botSettings(id:Int)=BotSettings(opponentName(id),Difficulty.entries[when(id){1->bot1;2->bot2;else->bot3}],risks[id-1],depths[id-1])
     var responsibility by rememberSaveable { mutableStateOf(WhistResponsibility.FULL.name) }
     var distribution by rememberSaveable { mutableStateOf(WhistDistribution.GREEDY.name) }
     var gameRaspassInitial by rememberSaveable { mutableStateOf(1) }
@@ -176,7 +179,7 @@ fun PrefApp() {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
-                                        BotSettings(opponentName(index+1),Difficulty.entries[difficulty])
+                                        botSettings(index+1)
                                     },stalingrad,misereOverbiddable)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure)
                                 finished=false
@@ -318,7 +321,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(Difficulty.entries[bot1],Difficulty.entries[bot2]), useHints, speed != 0) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(botSettings(1),botSettings(2)), useHints, speed != 0) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
@@ -330,7 +333,7 @@ fun PrefApp() {
                             }, label = { Text(label) })
                         }
                     }
-                    TextButton(onClick={ screen="bots" }) { Text("Сложность соперников") }
+                    TextButton(onClick={ screen="bots" }) { Text("Настройки ИИ соперников") }
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Использовать подсказку")
                         Switch(checked=useHints,onCheckedChange={
@@ -351,19 +354,24 @@ fun PrefApp() {
                 }
                 "calculator" -> PoolCalculator(onBack={back()})
                 "bots" -> {
-                    Text("Сложность соперников",style=MaterialTheme.typography.titleLarge)
-                    for(id in 1..2) {
-                        Text(opponentName(id))
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
-                                FilterChip(selected=(if(id==1) bot1 else bot2)==index,onClick={
-                                    if(id==1) bot1=index else bot2=index
-                                    preferences.edit().putInt("bot$id",index).apply()
-                                },label={Text(label)})
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Настройки ИИ соперников",style=MaterialTheme.typography.titleLarge)
+                        for(id in 1..3) {
+                            Text(opponentName(id),style=MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) FilterChip(
+                                    selected=botSettings(id).difficulty.ordinal==index,onClick={
+                                        when(id){1->bot1=index;2->bot2=index;else->bot3=index}
+                                        preferences.edit().putInt("bot$id",index).apply()
+                                    },label={Text(label)})
                             }
+                            Text("Риск: ${risks[id-1]}%")
+                            Slider(value=risks[id-1].toFloat(),onValueChange={risks[id-1]=it.toInt()},valueRange=0f..100f,onValueChangeFinished={preferences.edit().putInt("risk$id",risks[id-1]).apply()})
+                            Text("Глубина анализа: ${depths[id-1]}%")
+                            Slider(value=depths[id-1].toFloat(),onValueChange={depths[id-1]=it.toInt()},valueRange=0f..100f,onValueChangeFinished={preferences.edit().putInt("depth$id",depths[id-1]).apply()})
                         }
+                        TextButton(onClick={screen="settings"}) { Text("Назад") }
                     }
-                    TextButton(onClick={screen="settings"}) { Text("Назад") }
                 }
                 else -> {
                     Text(when(screen) {
