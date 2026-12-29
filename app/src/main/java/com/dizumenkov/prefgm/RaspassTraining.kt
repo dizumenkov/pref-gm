@@ -26,10 +26,11 @@ private fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
+    var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
     var lastCards by remember { mutableStateOf(emptyList<PlayedCard>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
@@ -38,6 +39,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
         val old = state
         val next = old.play(old.turn,card)
         if (next.completed > old.completed) {
+            collecting = true
             lastCards = old.trick + PlayedCard(old.turn,card)
             lastTrick = (old.trick.map { cardLabel(it.card) } + cardLabel(card)).joinToString("  ") +
                 " — взял: " + names[next.turn]
@@ -48,14 +50,19 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
             totals = totals.mapValues { (id,value) -> value + delta.getValue(id) }
         }
     }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, collecting) {
+        if (collecting) {
+            delay(trickDelay)
+            collecting = false
+            return@LaunchedEffect
+        }
         if (!state.complete && state.turn != 0) {
-            delay(650)
+            delay(moveDelay)
             val legal = state.legalCards()
             move(legal.minBy { it.rank.ordinal })
         }
     }
-    val legal = if (!state.complete && state.turn == 0) state.legalCards() else emptyList()
+    val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
     if (textMode) {
         Column(Modifier.fillMaxSize(), verticalArrangement=Arrangement.SpaceBetween) {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -64,12 +71,12 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
                 TextButton(onClick=onBack) { Text("Выход") }
             }
             Text((0..2).joinToString("   ") { id -> "${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}" })
-            Text("Сдаёт: ${names[dealer]} • " + if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}")
-            Text("Стол: " + state.trick.joinToString("   ") { "${names[it.playerId]}: ${cardLabel(it.card)}" })
+            Text("Сдаёт: ${names[dealer]} • " + if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}")
+            Text("Стол: " + (if(collecting) lastCards else state.trick).joinToString("   ") { "${names[it.playerId]}: ${cardLabel(it.card)}" })
             Text("Последняя взятка: $lastTrick")
             if(state.complete) {
                 Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
-                Button(onClick={
+                Button(enabled=!collecting,onClick={
                     dealer=Dealer.nextDealer(dealer,3)
                     round++
                     lastTrick=""
@@ -79,7 +86,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
             } else {
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
-                        OutlinedButton(onClick={ if(!state.complete && state.turn==0 && card in state.legalCards()) move(card) },enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
+                        OutlinedButton(onClick={ if(!collecting && !state.complete && state.turn==0 && card in state.legalCards()) move(card) },enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
                     }
                 }
             }
@@ -92,7 +99,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Распасы №$round • цена ${policy.price(round)}",color=white, fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text(if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
+            Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
             TextButton(onClick=onBack) { Text("Выход",color=white) }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -109,7 +116,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-            val shown = state.trick.ifEmpty { lastCards }
+            val shown = if(collecting) lastCards else state.trick
             for(id in listOf(1,0,2)) {
                 Column(Modifier.width(86.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(names[id],color=white,fontSize=11.sp)
@@ -123,7 +130,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}" + if(dealer==0) " • сдаёте" else "",color=white,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
-            if(state.complete) Button(onClick={
+            if(state.complete) Button(enabled=!collecting,onClick={
                 dealer=Dealer.nextDealer(dealer,3)
                 round++
                 lastTrick=""
@@ -134,7 +141,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit
         if(!state.complete) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
                 for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
-                    TrainingCard(card,card in legal,{ if(!state.complete && state.turn==0 && card in state.legalCards()) move(card) },Modifier.size(48.dp,66.dp))
+                    TrainingCard(card,card in legal,{ if(!collecting && !state.complete && state.turn==0 && card in state.legalCards()) move(card) },Modifier.size(48.dp,66.dp))
                 }
             }
         } else {
