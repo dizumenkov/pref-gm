@@ -44,7 +44,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
     val conceded=kind==0 && defense>=3
     val valid=conceded || active.sumOf{taken[it]}==10
     val settings=GameSettings(variant,count,10,(1 until count).map{BotSettings("Игрок ${it+1}",Difficulty.MEDIUM)})
-    val policy=SessionScorePolicy(responsibility,distribution,RaspassPolicy(price,progression,cap))
+    val policy=SessionScorePolicy(responsibility,distribution,RaspassPolicy(price,progression,cap),rulesRevision=2)
     val board=SessionScoring.preview(settings,results,policy)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text("Калькулятор — по раздачам",style=MaterialTheme.typography.titleLarge)
@@ -52,7 +52,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             TextButton(onClick=onBack){Text("Назад")}
             for(n in 3..4) FilterChip(selected=count==n,enabled=results.isEmpty(),onClick={count=n;dealer=0;declarer=0},label={Text("$n игрока")})
-            if(results.isEmpty()) Choice("Вид",variant,listOf(GameVariant.SOCHI,GameVariant.LENINGRAD),{if(it==GameVariant.SOCHI)"Сочинка" else "Ленинградка"},{variant=it})
+            if(results.isEmpty()) Choice("Вид",variant,GameVariant.entries,{when(it){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}},{variant=it;responsibility=if(it==GameVariant.SOCHI)WhistResponsibility.FULL else WhistResponsibility.HALF;distribution=if(it==GameVariant.SOCHI)WhistDistribution.GREEDY else WhistDistribution.GENTLEMAN})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             if(results.isEmpty()) Choice("Вист",responsibility,WhistResponsibility.entries,{if(it==WhistResponsibility.FULL)"Ответственный" else "Полуответственный"},{responsibility=it})
@@ -99,7 +99,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
         for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->r.result.contract.toString()+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
         if(board!=null) {
             HorizontalDivider()
-            val balances=Settlement.calculate(board).balances
+            val balances=SessionScoring.settle(settings,board,policy).balances
             for(p in board.players) Text("Игрок ${p.playerId+1}: пуля ${p.pulya}, гора ${p.mountain}, итог ${balances.getValue(p.playerId).numerator}/${count}")
             ClassicPool(board,board.players.map{"Игрок "+(it.playerId+1)})
         }
