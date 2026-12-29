@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dizumenkov.prefgm.engine.*
+import com.dizumenkov.prefgm.ai.ContractBot
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
@@ -45,18 +46,18 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         if(id==0) return@LaunchedEffect
         delay(moveDelay)
         val o=controller.observe(requireNotNull(controller.turn))
+        val difficulty=settings.opponents[id-1].difficulty
         val action=when(o.phase) {
             GamePhase.AUCTION -> {
-                val bid=o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().firstOrNull()
-                val strength=o.hand.count { it.rank==Rank.ACE }*2+o.hand.count { it.rank==Rank.KING }
-                DealAction.Auction(if(bid!=null && bid.contract.tricks==6 && strength>=5) bid else AuctionAction.Pass)
+                val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map { it.contract },difficulty)
+                DealAction.Auction(if(bid!=null) AuctionAction.Bid(bid) else AuctionAction.Pass)
             }
             GamePhase.DISCARD -> {
-                val cards=o.hand.sortedBy { it.rank.ordinal }.let { if(o.misere) it.reversed() else it }.take(2)
+                val cards=ContractBot.discard(o.hand,o.minimumContract,o.misere)
                 if(o.misere) DealAction.OrderMisere(cards) else DealAction.Order(cards,requireNotNull(o.minimumContract))
             }
             GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(true) else DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
-            GamePhase.PLAYING -> DealAction.Play(o.legalCards.minBy { it.rank.ordinal })
+            GamePhase.PLAYING -> DealAction.Play(ContractBot.choose(o.hand,o.trick,controller.publicTrickHistory(),if(o.misere)null else o.contract,o.declarer,o.playerId,difficulty,o.misere))
             else -> return@LaunchedEffect
         }
         act(id,action)
@@ -184,7 +185,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=12.sp)
         }
         Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=ink)
-        if(hand.isEmpty()) Text("Вы сдающий, в этой раздаче не играете",color=ink)
+        if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
                 if(index>0 && hand[index-1].suit!=card.suit) Spacer(Modifier.width(4.dp))
