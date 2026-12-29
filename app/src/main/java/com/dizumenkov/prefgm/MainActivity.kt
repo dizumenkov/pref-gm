@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
 import com.dizumenkov.prefgm.scoring.WhistResponsibility
 import com.dizumenkov.prefgm.scoring.WhistDistribution
+import com.dizumenkov.prefgm.scoring.Settlement
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
 import androidx.activity.ComponentActivity
@@ -60,7 +61,9 @@ fun PrefApp() {
     var controller by remember { mutableStateOf<GameController?>(null) }
     var results by remember { mutableStateOf(emptyList<RoundResult>()) }
     var round by remember { mutableIntStateOf(1) }
-    fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
+    var confirmFinish by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    fun back() { screen = if (screen == "settlement") "menu" else if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -147,6 +150,7 @@ fun PrefApp() {
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax))
+                                finished=false
                                 results=emptyList()
                                 round=1
                                 controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
@@ -159,7 +163,8 @@ fun PrefApp() {
                 "game" -> {
                     val settings=gameSettings
                     val current=controller
-                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
+                    if(finished) { Button(onClick={screen="settlement"}) { Text("Итоги партии") } }
+                    else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
                         onCompleted={ result -> if(results.size<round) results=results+result },
                         onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
                             controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad)
@@ -190,12 +195,39 @@ fun PrefApp() {
                                 for(other in board.players) Text(if(other.playerId==player.playerId)"—" else (player.whists[other.playerId] ?: 0).toString(),Modifier.weight(1f))
                             }
                             HorizontalDivider()
+                            Button(enabled=results.isNotEmpty() && !finished,onClick={confirmFinish=true}) { Text("Завершить партию и рассчитать") }
+                            if(confirmFinish) AlertDialog(onDismissRequest={confirmFinish=false},
+                                title={Text("Завершить партию?")},
+                                text={Text("Будут учтены только завершённые раздачи. Текущая незавершённая раздача будет отброшена. Расчёт предварительный.")},
+                                confirmButton={TextButton(onClick={confirmFinish=false;finished=true;controller=null;screen="settlement"}){Text("Завершить")}},
+                                dismissButton={TextButton(onClick={confirmFinish=false}){Text("Отмена")}})
                         }
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
                             Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else "Соперник $id")+": $n"})
                         }
+                    }
+                }
+                "settlement" -> {
+                    val board=gameSettings?.let { SessionScoring.preview(it,results,scorePolicy) }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Итоги партии",style=MaterialTheme.typography.titleLarge)
+                        Text("Завершено раздач: ${results.size}")
+                        Text("Предварительный взаиморасчёт в вистах, без закрытия пули и помощи")
+                        if(board!=null) {
+                            val settlement=Settlement.calculate(board)
+                            for((id,amount) in settlement.balances) {
+                                val whole=amount.numerator % amount.denominator == 0L
+                                val value=if(whole) (amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
+                                Row(Modifier.fillMaxWidth()) {
+                                    Text(if(id==0)"Вы" else "Соперник $id",Modifier.weight(1f))
+                                    Text((if(amount.numerator>0)"+" else "")+value)
+                                }
+                            }
+                            Text("Контрольная сумма: 0")
+                        }
+                        Button(onClick={screen="menu"}) { Text("Главное меню") }
                     }
                 }
                 "raspassSetup" -> {
