@@ -26,7 +26,7 @@ internal fun TableHand(cards:List<Card>, legal:List<Card>, selected:List<Card> =
                 val modifier=Modifier.size(width,width*1.375f).then(if(card in selected) Modifier.border(2.dp,Color(0xFFE8CE89),RoundedCornerShape(5.dp)) else Modifier)
                 if(textMode) Box(modifier.clickable(enabled=card in legal){onCard(card)},contentAlignment=Alignment.Center) {
                     Text((if(card in selected)"✓" else "")+cardLabel(card),color=ink,fontSize=(width.value*0.30f).coerceAtMost(13f).sp,maxLines=1)
-                } else TrainingCard(card,normalFace || card in legal,if(card in legal) ({onCard(card)}) else null,modifier)
+                } else TrainingCard(card,normalFace || card in legal,if(card in legal) ({onCard(card)}) else null,modifier.then(if(card in legal && normalFace) Modifier.border(1.dp,Color(0xFFE8CE89),RoundedCornerShape(5.dp)) else Modifier))
             }
         }
     }
