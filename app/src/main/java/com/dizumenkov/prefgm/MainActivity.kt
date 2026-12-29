@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
 fun PrefApp() {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
+    var useHints by remember { mutableStateOf(preferences.getBoolean("use_hints", true)) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
     var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
@@ -99,7 +100,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(Difficulty.entries[bot1],Difficulty.entries[bot2])) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(Difficulty.entries[bot1],Difficulty.entries[bot2]), useHints, speed != 0) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
@@ -112,6 +113,13 @@ fun PrefApp() {
                         }
                     }
                     TextButton(onClick={ screen="bots" }) { Text("Сложность соперников") }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Использовать подсказку")
+                        Switch(checked=useHints,onCheckedChange={
+                            useHints=it
+                            preferences.edit().putBoolean("use_hints",it).apply()
+                        })
+                    }
                     Text("Скорость игры")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((index,label) in listOf("Быстрая","Обычная","Медленная","Ручная").withIndex()) {
