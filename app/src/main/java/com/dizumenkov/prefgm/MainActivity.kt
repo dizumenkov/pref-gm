@@ -136,10 +136,14 @@ fun PrefApp() {
                     }
                 }
                 "gameSetup" -> {
+                    var setupTab by rememberSaveable { mutableIntStateOf(0) }
                     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text("Новая партия",style=MaterialTheme.typography.headlineSmall)
+                        ScrollableTabRow(selectedTabIndex=setupTab,edgePadding=0.dp) {
+                            listOf("Основные","Правила","Счёт","Распасы","ИИ").forEachIndexed { index,label -> Tab(selected=setupTab==index,onClick={setupTab=index},text={Text(label)}) }
+                        }
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            SetupSection("Основные параметры") {
+                            if(setupTab==0) SetupSection("Основные параметры") {
                                 SetupOption("Разновидность","Сочинка и Ленинградка используют предварительные правила расчёта. В Ленинградке гора и висты удваиваются. Ростовка пока недоступна.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка"))
@@ -155,11 +159,11 @@ fun PrefApp() {
                                     OutlinedTextField(poolLimit,{poolLimit=it},Modifier.fillMaxWidth(),singleLine=true,isError=poolLimit.toIntOrNull()?.let{it<=0} ?: true)
                                 }
                             }
-                            SetupSection("Правила игры") {
+                            if(setupTab==1) SetupSection("Правила игры") {
                                 SetupOption("Сталинград (6♠)","При контракте шесть пик оба защитника обязаны вистовать в закрытую.") { Switch(checked=stalingrad,onCheckedChange={stalingrad=it}) }
                                 SetupOption("Перебиваемый мизер","Если включено, мизер можно перебить контрактом на девять или десять взяток. Если выключено, мизер не перебивается.") { Switch(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it}) }
                             }
-                            SetupSection("Подсчёт очков") {
+                            if(setupTab==2) SetupSection("Подсчёт очков") {
                                 SetupOption("Закрытие пули и помощь (экспериментально)","Излишек пули передаётся игроку с наименьшей незакрытой пулей, за очко помощи начисляется 10 вистов. Автоматическое завершение включается отдельной настройкой. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure,onCheckedChange={experimentalClosure=it}) }
                                 SetupOption("Завершать при заполнении пуль","Если включено, партия заканчивается, когда каждый игрок достиг размера пули, независимо от помощи. Иначе завершить партию можно вручную.") { Switch(checked=finishAtLimit,onCheckedChange={finishAtLimit=it}) }
                                 SetupOption("Ответственность виста","Ответственный вист: полный штраф за недобор обязательных взяток. Полуответственный: уменьшенный штраф согласно текущему предварительному расчёту.") {
@@ -175,7 +179,7 @@ fun PrefApp() {
                                     }
                                 }
                             }
-                            SetupSection("Распасы") {
+                            if(setupTab==3) SetupSection("Распасы") {
                                 SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
@@ -196,7 +200,7 @@ fun PrefApp() {
                                     }
                                 }
                             }
-                            SetupSection("Соперники") {
+                            if(setupTab==4) SetupSection("Соперники") {
                                 for(id in 1 until playerCount) SetupOption("Соперник $id","Выберите профиль ИИ. Один профиль можно назначить нескольким игрокам. Сложность, риск и глубина задаются в настройках ИИ.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for(profile in 1..3) FilterChip(selected=partyProfiles[id-1]==profile,onClick={
