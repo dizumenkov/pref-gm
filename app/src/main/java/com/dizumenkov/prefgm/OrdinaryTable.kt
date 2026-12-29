@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,8 +224,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink)
             Spacer(Modifier.weight(1f))
-            if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Button(onClick={if(viewingTalon) viewingTalon=false else collecting=false},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
+
         }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(66.dp),contentAlignment=Alignment.Center) {
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
@@ -236,6 +240,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     TrainingCard(card,enabled || observation.phase==GamePhase.AUCTION,{selectCard(card)},modifier)
                     if(selected) Text("✓",color=Color(0xFFB51E32),modifier=Modifier.align(Alignment.Center))
                 }
+            }
+        }
+        }
+        Box(Modifier.width(52.dp).height(66.dp),contentAlignment=Alignment.Center) {
+                if((collecting || viewingTalon) && (showContinue || trickDelay==null)) FilledIconButton(onClick={if(viewingTalon) viewingTalon=false else collecting=false},colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("▶",fontSize=22.sp,modifier=Modifier.semantics { contentDescription="Продолжить" }) }
             }
         }
     }
