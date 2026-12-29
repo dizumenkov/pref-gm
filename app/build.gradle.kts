@@ -12,6 +12,7 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "1.0.0-rc1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     val signingVariables = listOf("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
     val signingValues = signingVariables.associateWith { providers.environmentVariable(it).orNull }
@@ -51,4 +52,9 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
