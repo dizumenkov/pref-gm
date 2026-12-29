@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.dizumenkov.prefgm.engine.*
 import com.dizumenkov.prefgm.model.*
@@ -161,8 +163,10 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Последняя взятка: $lastTrick",Modifier.weight(1f))
                 TextButton(onClick={showStats=true}) { Text("Статистика") }
-                if (collecting && (showContinue || trickDelay==null)) Button(onClick={ collecting=false },colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
+                
             }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
             if(state.complete) {
                 Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
                 Button(enabled=!collecting,onClick={
@@ -182,6 +186,11 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                         OutlinedButton(onClick={ if(!collecting && !state.complete && state.turn==0 && card in state.legalCards()) move(card) },enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
                     }
                 }
+            }
+            }
+            Box(Modifier.width(52.dp).height(66.dp),contentAlignment=Alignment.Center) {
+                if(collecting && (showContinue || trickDelay==null)) FilledIconButton(onClick={collecting=false},colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("▶",fontSize=22.sp,modifier=Modifier.semantics { contentDescription="Продолжить" }) }
+            }
             }
         }
         return
@@ -227,8 +236,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}" + if(dealer==0) " • сдаёте" else "",color=white,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick={showStats=true}) { Text("Статистика",color=white) }
-            if (collecting && (showContinue || trickDelay==null)) Button(onClick={ collecting=false },colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
-            else if(state.complete) Button(enabled=!collecting,onClick={
+            
+            if(state.complete) Button(enabled=!collecting,onClick={
                 dealer=Dealer.nextDealer(dealer,3)
                 round++
                 lastTrick=""
@@ -238,6 +247,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
             }) { Text("Следующие распасы") }
         }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(66.dp),contentAlignment=Alignment.Center) {
         if(!state.complete) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
                 val sortedHand = state.hands.getValue(0).sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
@@ -248,6 +259,11 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             }
         } else {
             Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" },color=white)
+        }
+        }
+        Box(Modifier.width(52.dp).height(66.dp),contentAlignment=Alignment.Center) {
+                if(collecting && (showContinue || trickDelay==null)) FilledIconButton(onClick={collecting=false},colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("▶",fontSize=22.sp,modifier=Modifier.semantics { contentDescription="Продолжить" }) }
+            }
         }
     }
 }
