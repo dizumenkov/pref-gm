@@ -6,6 +6,8 @@ import com.dizumenkov.prefgm.engine.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
+import com.dizumenkov.prefgm.scoring.WhistResponsibility
+import com.dizumenkov.prefgm.scoring.WhistDistribution
 import com.dizumenkov.prefgm.scoring.RaspassPolicy
 import com.dizumenkov.prefgm.scoring.RaspassProgression
 import androidx.activity.ComponentActivity
@@ -48,6 +50,12 @@ fun PrefApp() {
     var stalingrad by rememberSaveable { mutableStateOf(false) }
     var misereOverbiddable by rememberSaveable { mutableStateOf(true) }
     var bot3 by rememberSaveable { mutableStateOf(1) }
+    var responsibility by rememberSaveable { mutableStateOf(WhistResponsibility.FULL.name) }
+    var distribution by rememberSaveable { mutableStateOf(WhistDistribution.GREEDY.name) }
+    var gameRaspassInitial by rememberSaveable { mutableStateOf(1) }
+    var gameRaspassMax by rememberSaveable { mutableStateOf(100) }
+    var gameRaspassProgression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
+    var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
     var controller by remember { mutableStateOf<GameController?>(null) }
     var results by remember { mutableStateOf(emptyList<RoundResult>()) }
@@ -97,6 +105,31 @@ fun PrefApp() {
                             Checkbox(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it})
                             Text("Перебиваемый мизер")
                         }
+                        Text("Правила счёта (предварительные)")
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
+                                FilterChip(selected=responsibility==v.name,onClick={responsibility=v.name},label={Text(label)})
+                            for((v,label) in listOf(WhistDistribution.GREEDY to "Жлобский",WhistDistribution.GENTLEMAN to "Джентльменский"))
+                                FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(label)})
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("Распасы")
+                            for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
+                                FilterChip(selected=gameRaspassProgression==v.name,onClick={gameRaspassProgression=v.name},label={Text(label)})
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            for(isInitial in listOf(true,false)) Box(Modifier.weight(1f)) {
+                                var expanded by remember { mutableStateOf(false) }
+                                OutlinedButton(onClick={expanded=true}) { Text(if(isInitial) "Начальная цена: $gameRaspassInitial" else "Максимальная цена взятки: $gameRaspassMax") }
+                                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                    for(n in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100))
+                                        DropdownMenuItem(text={Text(n.toString())},enabled=if(isInitial)n<=gameRaspassMax else n>=gameRaspassInitial,onClick={
+                                            if(isInitial)gameRaspassInitial=n else gameRaspassMax=n
+                                            expanded=false
+                                        })
+                                }
+                            }
+                        }
                         for(id in 1 until playerCount) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text("Соперник $id")
@@ -113,6 +146,7 @@ fun PrefApp() {
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax))
                                 results=emptyList()
                                 round=1
                                 controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
@@ -142,10 +176,10 @@ fun PrefApp() {
                         Text("Результаты завершённых раздач",style=MaterialTheme.typography.titleLarge)
                         TextButton(onClick={back()}) { Text("К столу") }
                         Text("Завершено: ${results.size}")
-                        val board=gameSettings?.let { SessionScoring.preview(it,results) }
+                        val board=gameSettings?.let { SessionScoring.preview(it,results,scorePolicy) }
                         if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
                         else {
-                            Text("Предварительный расчёт Сочинки — без закрытия пули")
+                            Text("Предварительный расчёт — без закрытия пули")
                             Row(Modifier.fillMaxWidth()) {
                                 for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else "С${it.playerId}") })) Text(label,Modifier.weight(1f))
                             }
