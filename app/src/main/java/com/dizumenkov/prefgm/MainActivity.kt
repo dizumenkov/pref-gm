@@ -1,6 +1,8 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
+import com.dizumenkov.prefgm.scoring.RaspassPolicy
+import com.dizumenkov.prefgm.scoring.RaspassProgression
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,7 +27,10 @@ class MainActivity : ComponentActivity() {
 fun PrefApp() {
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
-    fun back() { screen = if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "game") "newgame" else "menu" }
+    var initial by rememberSaveable { mutableStateOf("1") }
+    var maximum by rememberSaveable { mutableStateOf("100") }
+    var progression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
+    fun back() { screen = if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -45,11 +50,35 @@ fun PrefApp() {
                     Text("Новая игра", style = MaterialTheme.typography.headlineMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { screen = "game" }) { Text("Обычная партия") }
-                        Button(onClick = { screen = "raspass" }) { Text("Распасы") }
+                        Button(onClick = { screen = "raspassSetup" }) { Text("Распасы") }
                         Button(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining { back() }
+                "raspassSetup" -> {
+                    val start = initial.toIntOrNull()
+                    val cap = maximum.toIntOrNull()
+                    val valid = start != null && cap != null && start in 1..cap && cap <= 1000000
+                    Text("Распасы — настройки", style = MaterialTheme.typography.titleLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((kind,label) in listOf(RaspassProgression.CONSTANT to "Постоянная", RaspassProgression.ARITHMETIC to "1–2–3", RaspassProgression.GEOMETRIC to "1–2–4")) {
+                            FilterChip(selected = progression == kind.name, onClick = { progression = kind.name }, label = { Text(label) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(initial, { initial = it }, Modifier.weight(1f), label = { Text("Начальная цена") }, singleLine = true)
+                        OutlinedTextField(maximum, { maximum = it }, Modifier.weight(1f), label = { Text("Максимум") }, singleLine = true)
+                    }
+                    if (!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 1000000")
+                    else {
+                        val policy = RaspassPolicy(requireNotNull(start), RaspassProgression.valueOf(progression), requireNotNull(cap))
+                        Text("Цена по раздачам: " + (1..6).joinToString(" – ") { policy.price(it).toString() })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { screen = "raspass" }, enabled = valid) { Text("Начать тренировку") }
+                        TextButton(onClick = { back() }) { Text("Назад") }
+                    }
+                }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt())) { back() }
                 else -> {
                     Text(when(screen) {
                         "game" -> "Игровой стол"
