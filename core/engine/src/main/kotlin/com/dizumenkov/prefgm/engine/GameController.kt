@@ -26,7 +26,7 @@ sealed interface RoundResult {
     data class Raspass(val result: LowTrickResult): RoundResult
     data class Misere(val result: LowTrickResult): RoundResult
 }
-class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false) {
+class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false, private val raspassTalon:Boolean=false) {
     private val deal = Dealer.deal(players, dealer, random)
     private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
@@ -86,6 +86,9 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             else -> deal.hands[id].orEmpty().size
         }
     }
+    fun currentRaspassTalon():Card? = low?.currentTalon
+    fun revealedRaspassTalon():List<Card> = low?.revealedTalon.orEmpty()
+    fun lastTrickWinner():Int? = low?.lastWinner ?: playedHistory.lastOrNull()?.let{com.dizumenkov.prefgm.rules.TrickRules.winner(it,ordered?.contract?.strain?.trump)}
     fun publicTalon(): List<Card> = if (selection != null || miserePlayer != null) deal.talon.toList() else emptyList()
     fun observe(player: Int): PlayerObservation {
         require(player in 0 until players)
@@ -115,7 +118,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 when(val outcome = auction.outcome) {
                     is AuctionOutcome.Winner -> { selection = TalonSelection.take(deal,outcome); phase = GamePhase.DISCARD }
                     is AuctionOutcome.MisereWinner -> { miserePlayer = outcome.playerId; phase = GamePhase.DISCARD }
-                    AuctionOutcome.Raspass -> { low = LowTrickPlay.raspass(deal,RaspassLeadPolicy.WINNER_LEADS); phase = GamePhase.PLAYING }
+                    AuctionOutcome.Raspass -> { low = LowTrickPlay.raspass(deal,if(raspassTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS); phase = GamePhase.PLAYING }
                     null -> Unit
                 }
             }
@@ -123,7 +126,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 require(phase == GamePhase.DISCARD)
                 val hand = requireNotNull(selection).finish(action.discard,action.contract)
                 ordered = hand
-                defense = DefenseState(player,deal.hands.keys.filterNot { it == player })
+                defense = DefenseState(player,(1 until players).map{(player+it)%players}.filter{it in deal.hands})
                 phase = GamePhase.WHISTING
             }
             is DealAction.OrderMisere -> {
