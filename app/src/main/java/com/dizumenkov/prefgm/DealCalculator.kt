@@ -23,21 +23,21 @@ private fun <T> Choice(label:String, value:T, options:List<T>, format:(T)->Strin
 }
 
 @Composable
-internal fun DealCalculator(onBack:()->Unit) {
-    var count by remember { mutableIntStateOf(3) }
-    var variant by remember { mutableStateOf(GameVariant.SOCHI) }
-    var dealer by remember { mutableIntStateOf(0) }
-    var declarer by remember { mutableIntStateOf(0) }
-    var kind by remember { mutableIntStateOf(0) }
-    var contract by remember { mutableStateOf(Contract(6,Strain.SPADES)) }
-    var defense by remember { mutableIntStateOf(0) }
-    var responsibility by remember { mutableStateOf(WhistResponsibility.FULL) }
-    var distribution by remember { mutableStateOf(WhistDistribution.GREEDY) }
-    var progression by remember { mutableStateOf(RaspassProgression.CONSTANT) }
-    var price by remember { mutableIntStateOf(1) }
-    var cap by remember { mutableIntStateOf(100) }
-    var results by remember { mutableStateOf(emptyList<RoundResult>()) }
-    val taken=remember { mutableStateListOf(0,0,0,0) }
+internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
+    var count by state.count
+    var variant by state.variant
+    var dealer by state.dealer
+    var declarer by state.declarer
+    var kind by state.kind
+    var contract by state.contract
+    var defense by state.defense
+    var responsibility by state.responsibility
+    var distribution by state.distribution
+    var progression by state.progression
+    var price by state.price
+    var cap by state.cap
+    var results by state.results
+    val taken=state.taken
     val active=(1..count).map{(dealer+it)%count}.filter{count==3 || it!=dealer}
     val player=declarer.takeIf{it in active} ?: active.first()
     val defenders=active.filter{it!=player}
@@ -52,17 +52,18 @@ internal fun DealCalculator(onBack:()->Unit) {
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             TextButton(onClick=onBack){Text("Назад")}
             for(n in 3..4) FilterChip(selected=count==n,enabled=results.isEmpty(),onClick={count=n;dealer=0;declarer=0},label={Text("$n игрока")})
-            Choice("Вид",variant,listOf(GameVariant.SOCHI,GameVariant.LENINGRAD),{if(it==GameVariant.SOCHI)"Сочинка" else "Ленинградка"},{variant=it})
+            if(results.isEmpty()) Choice("Вид",variant,listOf(GameVariant.SOCHI,GameVariant.LENINGRAD),{if(it==GameVariant.SOCHI)"Сочинка" else "Ленинградка"},{variant=it})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Choice("Вист",responsibility,WhistResponsibility.entries,{if(it==WhistResponsibility.FULL)"Ответственный" else "Полуответственный"},{responsibility=it})
-            Choice("Висты",distribution,WhistDistribution.entries,{if(it==WhistDistribution.GREEDY)"Жлобские" else "Джентльменские"},{distribution=it})
+            if(results.isEmpty()) Choice("Вист",responsibility,WhistResponsibility.entries,{if(it==WhistResponsibility.FULL)"Ответственный" else "Полуответственный"},{responsibility=it})
+            if(results.isEmpty()) Choice("Висты",distribution,WhistDistribution.entries,{if(it==WhistDistribution.GREEDY)"Жлобские" else "Джентльменские"},{distribution=it})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Choice("Распасы",progression,RaspassProgression.entries,{when(it){RaspassProgression.CONSTANT->"Постоянная";RaspassProgression.ARITHMETIC->"1–2–3";RaspassProgression.GEOMETRIC->"1–2–4"}},{progression=it})
-            Choice("Цена",price,(1..10).filter{it<=cap},{it.toString()},{price=it})
-            Choice("Максимум",cap,listOf(10,20,50,100).filter{it>=price},{it.toString()},{cap=it})
+            if(results.isEmpty()) Choice("Распасы",progression,RaspassProgression.entries,{when(it){RaspassProgression.CONSTANT->"Постоянная";RaspassProgression.ARITHMETIC->"1–2–3";RaspassProgression.GEOMETRIC->"1–2–4"}},{progression=it})
+            if(results.isEmpty()) Choice("Цена",price,(1..10).filter{it<=cap},{it.toString()},{price=it})
+            if(results.isEmpty()) Choice("Максимум",cap,listOf(10,20,50,100).filter{it>=price},{it.toString()},{cap=it})
         }
+        if(results.isNotEmpty()) Text("Правила зафиксированы до очистки истории.")
         HorizontalDivider()
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Choice("Сдающий",dealer,(0 until count).toList(),{(it+1).toString()},{dealer=it})
@@ -70,7 +71,7 @@ internal fun DealCalculator(onBack:()->Unit) {
             if(kind!=2) Choice("Играющий",player,active,{(it+1).toString()},{declarer=it})
         }
         if(kind==0) {
-            Choice("Контракт",contract,Contract.all(),{it.tricks.toString()+" "+it.strain.name},{contract=it;defense=0})
+            Choice("Контракт",contract,Contract.all(),{it.tricks.toString()+when(it.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}},{contract=it;defense=0})
             val labels=listOf("Оба вист","Вист игрока ${defenders[0]+1}","Вист игрока ${defenders[1]+1}","Оба пас","Полвиста игрока ${defenders[1]+1}")
             Choice("Защита",defense,if(contract.tricks<=7)(0..4).toList() else (0..3).toList(),{labels[it]},{defense=it})
         }
@@ -100,7 +101,24 @@ internal fun DealCalculator(onBack:()->Unit) {
             HorizontalDivider()
             val balances=Settlement.calculate(board).balances
             for(p in board.players) Text("Игрок ${p.playerId+1}: пуля ${p.pulya}, гора ${p.mountain}, итог ${balances.getValue(p.playerId).numerator}/${count}")
-            ClassicPool(board)
+            ClassicPool(board,board.players.map{"Игрок "+(it.playerId+1)})
         }
     }
+}
+
+internal class DealCalculatorState {
+    val count=mutableIntStateOf(3)
+    val variant=mutableStateOf(GameVariant.SOCHI)
+    val dealer=mutableIntStateOf(0)
+    val declarer=mutableIntStateOf(0)
+    val kind=mutableIntStateOf(0)
+    val contract=mutableStateOf(Contract(6,Strain.SPADES))
+    val defense=mutableIntStateOf(0)
+    val responsibility=mutableStateOf(WhistResponsibility.FULL)
+    val distribution=mutableStateOf(WhistDistribution.GREEDY)
+    val progression=mutableStateOf(RaspassProgression.CONSTANT)
+    val price=mutableIntStateOf(1)
+    val cap=mutableIntStateOf(100)
+    val results=mutableStateOf(emptyList<RoundResult>())
+    val taken=mutableStateListOf(0,0,0,0)
 }
