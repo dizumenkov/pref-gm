@@ -15,7 +15,6 @@ import com.dizumenkov.prefgm.scoring.Settlement
 @Composable
 internal fun PoolCalculator(onBack:()->Unit) {
     var byDeal by remember { mutableStateOf(false) }
-    if(byDeal) { DealCalculator(onBack={byDeal=false}); return }
     var count by remember { mutableIntStateOf(3) }
     val values=remember { mutableStateListOf<String>().apply { repeat(24){add("0")} } }
     var result by remember { mutableStateOf<ScoreBoard?>(null) }
@@ -23,6 +22,8 @@ internal fun PoolCalculator(onBack:()->Unit) {
     var error by remember { mutableStateOf(false) }
     fun reset() { for(i in values.indices) values[i]="0";result=null;error=false }
     fun name(i:Int)="Игрок ${i+1}"
+    val dealState=remember { DealCalculatorState() }
+    if(byDeal) { DealCalculator(onBack={byDeal=false},state=dealState); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Калькулятор пульки",style=MaterialTheme.typography.titleLarge)
         TextButton(onClick={byDeal=true}) { Text("Ввод по раздачам") }
@@ -65,7 +66,7 @@ internal fun PoolCalculator(onBack:()->Unit) {
             }
             Text("Контрольная сумма: 0. Вес пули и горы: 10.")
             FilterChip(selected=classic,onClick={classic=!classic},label={Text("Графическая пуля")})
-            if(classic) { Text("В схеме Вы = игрок 1, С1 = игрок 2 и т. д."); ClassicPool(board) }
+            if(classic) { ClassicPool(board,board.players.map{ name(it.playerId) }) }
         }
     }
 }
