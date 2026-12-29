@@ -34,7 +34,17 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     private var ordered: OrderedHand? = null
     private var defense: DefenseState? = null
     private var conceded: DealResult? = null
-    fun legalDefenseChoices(): List<DefenseChoice> = if(phase != GamePhase.WHISTING) emptyList() else if(com.dizumenkov.prefgm.rules.DefensePolicy.mandatoryClosedWhist(requireNotNull(ordered).contract,stalingrad)) listOf(DefenseChoice.WHIST) else DefenseChoice.entries.toList()
+    private var returnWhist = false
+    fun awaitingReturnWhist(): Boolean = returnWhist
+    fun legalDefenseChoices(): List<DefenseChoice> {
+        if(phase != GamePhase.WHISTING) return emptyList()
+        val contract=requireNotNull(ordered).contract
+        if(com.dizumenkov.prefgm.rules.DefensePolicy.mandatoryClosedWhist(contract,stalingrad)) return listOf(DefenseChoice.WHIST)
+        val d=requireNotNull(defense)
+        return if(!returnWhist && contract.tricks in 6..7 && d.choices[d.defenders.first()]==DefenseChoice.PASS && d.turn==d.defenders.last())
+            listOf(DefenseChoice.WHIST,DefenseChoice.PASS,DefenseChoice.HALF_WHIST)
+        else listOf(DefenseChoice.WHIST,DefenseChoice.PASS)
+    }
     private var play: PlayState? = null
     private var low: LowTrickPlay? = null
     var phase: GamePhase = GamePhase.AUCTION
@@ -42,7 +52,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     val turn: Int? get() = when(phase) {
         GamePhase.AUCTION -> auction.turn
         GamePhase.DISCARD -> selection?.playerId ?: miserePlayer
-        GamePhase.WHISTING -> defense?.turn
+        GamePhase.WHISTING -> if(returnWhist) defense?.defenders?.first() else defense?.turn
         GamePhase.PLAYING -> play?.turn ?: low?.turn
         else -> null
     }
@@ -103,9 +113,18 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             is DealAction.Defend -> {
                 require(phase == GamePhase.WHISTING)
                 require(action.choice in legalDefenseChoices())
-                val next = requireNotNull(defense).choose(player,action.choice)
+                val previous=requireNotNull(defense)
+                val next=if(returnWhist) {
+                    returnWhist=false
+                    if(action.choice==DefenseChoice.WHIST) previous.copy(choices=mapOf(previous.defenders.first() to DefenseChoice.WHIST,previous.defenders.last() to DefenseChoice.PASS)) else previous
+                } else previous.choose(player,action.choice)
+                if(action.choice==DefenseChoice.HALF_WHIST) {
+                    defense=next
+                    returnWhist=true
+                    return
+                }
                 if (next.complete) {
-                    if(next.choices.values.all { it == DefenseChoice.PASS }) {
+                    if(DefenseChoice.WHIST !in next.choices.values) {
                         val hand=requireNotNull(ordered)
                         conceded=DealResult(hand.playerId,hand.contract,emptyMap(),next.choices,true)
                         phase=GamePhase.DEAL_COMPLETED
