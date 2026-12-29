@@ -4,7 +4,7 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 
 /** Preview only: explicit baseline policies, no pool closure or variant certification. */
-data class SessionScorePolicy(val responsibility: WhistResponsibility = WhistResponsibility.FULL, val distribution: WhistDistribution = WhistDistribution.GREEDY, val raspass: RaspassPolicy = RaspassPolicy())
+data class SessionScorePolicy(val responsibility: WhistResponsibility = WhistResponsibility.FULL, val distribution: WhistDistribution = WhistDistribution.GREEDY, val raspass: RaspassPolicy = RaspassPolicy(), val experimentalClosure: Boolean = false)
 
 object SessionScoring {
     fun preview(settings: GameSettings, results: List<RoundResult>, policy: SessionScorePolicy = SessionScorePolicy()): ScoreBoard? {
@@ -44,6 +44,7 @@ object SessionScoring {
                 }
             }
             board=ScoreBoard(board.players.map { changes[it.playerId] ?: it },board.dealNumber+1)
+            if(policy.experimentalClosure) board=PoolClosure.apply(board,settings.pulyaLimit)
         }
         return if(settings.variant==GameVariant.LENINGRAD) board.copy(players=board.players.map { it.copy(mountain=Math.multiplyExact(it.mountain,2),whists=it.whists.mapValues { entry -> Math.multiplyExact(entry.value,2) }) }) else board
     }
