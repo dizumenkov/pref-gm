@@ -80,6 +80,8 @@ fun PrefApp() {
     var gameRaspassMax by rememberSaveable { mutableStateOf(100) }
     var gameRaspassProgression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
     var experimentalClosure by rememberSaveable { mutableStateOf(false) }
+    var raspassTalon by rememberSaveable { mutableStateOf(false) }
+    var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
     var finishAtLimit by rememberSaveable { mutableStateOf(false) }
     var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
@@ -118,7 +120,7 @@ fun PrefApp() {
                                 val board=SessionScoring.preview(saved.settings,results,scorePolicy)
                                 accumulatedBoard=board
                                 finished=SessionScoring.isFinished(saved.settings,board,scorePolicy)
-                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad)
+                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad,raspassTalon=saved.settings.raspassTalon)
                                 screen=if(finished)"settlement" else "game"
                                 if(finished)clearCheckpoint()
                             }
@@ -147,7 +149,7 @@ fun PrefApp() {
                                 SetupOption("Разновидность","Сочинка: ответственный и жлобский вист. Ленинградка: двойная запись горы и вистов, общая пуля без помощи. Ростовка: распасы в вистах по 5 за взятку. Профили расчёта требуют приёмки.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((kind,label) in listOf(GameVariant.SOCHI to "Сочинка",GameVariant.LENINGRAD to "Ленинградка",GameVariant.ROSTOV to "Ростовка"))
-                                            FilterChip(selected=variant==kind.name,onClick={variant=kind.name;responsibility=if(kind==GameVariant.SOCHI)WhistResponsibility.FULL.name else WhistResponsibility.HALF.name;distribution=if(kind==GameVariant.SOCHI)WhistDistribution.GREEDY.name else WhistDistribution.GENTLEMAN.name;if(kind==GameVariant.LENINGRAD)experimentalClosure=false},label={Text(label)})
+                                            FilterChip(selected=variant==kind.name,onClick={variant=kind.name;responsibility=if(kind==GameVariant.SOCHI)WhistResponsibility.FULL.name else WhistResponsibility.HALF.name;distribution=if(kind==GameVariant.SOCHI)WhistDistribution.GREEDY.name else WhistDistribution.GENTLEMAN.name;if(kind==GameVariant.LENINGRAD)experimentalClosure=false;if(kind==GameVariant.ROSTOV)raspassTalon=false},label={Text(label)})
                                     }
                                 }
                                 SetupOption("Количество игроков","При трёх игроках играют все. При четырёх сдающий пропускает раздачу; сдача переходит по кругу.") {
@@ -180,7 +182,8 @@ fun PrefApp() {
                                 }
                             }
                             if(setupTab==3) SetupSection("Распасы") {
-                                if(variant==GameVariant.ROSTOV.name) Text("Ростовка: 5 вистов за взятку, без прогрессии.") else {
+                                if(variant==GameVariant.ROSTOV.name) Text("Ростовка: 5 вистов за взятку, без прогрессии и открытия прикупа.") else {
+                                SetupOption("Первые ходы по прикупу","В первых двух взятках масть задаёт открываемая карта прикупа. При четырёх игроках сдающий может взять взятку картой прикупа. Третий ход делает первая рука.") { Switch(checked=raspassTalon,onCheckedChange={raspassTalon=it}) }
                                 SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
@@ -217,13 +220,13 @@ fun PrefApp() {
                         val limit=poolLimit.toIntOrNull()
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
-                                    partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable)
+                                    partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable,raspassTalon && variant!=GameVariant.ROSTOV.name)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=2)
                                 finished=false
                                 results=emptyList()
                                 accumulatedBoard=ScoreBoard((0 until playerCount).map{PlayerScore(it)})
                                 round=1
-                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
+                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad,raspassTalon=raspassTalon && variant!=GameVariant.ROSTOV.name)
                                 screen="game"
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -250,11 +253,11 @@ fun PrefApp() {
                             if(scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,settings.pulyaLimit)) {
                                 if(clearCheckpoint()){finished=true;controller=null;screen="settlement"}
                             } else {
-                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad)
+                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon)
                             round++
                             }
                         } },
-                        onBack={back()},onPool={returnScreen="game";screen="pulya"},speed=speed,onSpeedChange={speed=it;preferences.edit().putInt("speed",it).apply()},tableState=requireNotNull(tableState))
+                        onBack={back()},onPool={returnScreen="game";screen="pulya"},speed=speed,onSpeedChange={speed=it;preferences.edit().putInt("speed",it).apply()},tableState=requireNotNull(tableState),paused=confirmExit)
                     else {
                         Text("Партия не сохранена")
                         Button(onClick={back()}) { Text("К настройкам партии") }
@@ -347,6 +350,7 @@ fun PrefApp() {
                             }
                         }
                     }
+                    SetupOption("Первые ходы по прикупу","Первые две взятки разыгрываются по масти карты прикупа, третий ход делает первая рука.") { Switch(checked=trainingTalon,onCheckedChange={trainingTalon=it;preferences.edit().putBoolean("training_talon",it).apply()}) }
                     for(id in 1..2) ProfilePicker(id,trainingProfiles[id-1]) { profile ->
                         trainingProfiles[id-1]=profile
                         preferences.edit().putInt("training_profile$id",profile).apply()
@@ -367,7 +371,7 @@ fun PrefApp() {
                     }
                 }
                     }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}, trainingTalon, confirmExit) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
