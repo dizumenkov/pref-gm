@@ -5,8 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,4 +61,22 @@ internal fun ClosedTableHand(count:Int) {
         repeat(count) { Box(Modifier.size(width,width*2).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp))) }
     }
 }
+}
+
+/** Compact speed selector shared by both game tables. */
+@Composable
+internal fun TableSpeed(speed:Int, onSpeedChange:(Int)->Unit, ink:Color) {
+    var expanded by remember { mutableStateOf(false) }
+    val labels=listOf("Быстрая","Обычная","Медленная","Ручная")
+    Box {
+        TextButton(onClick={expanded=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)) {
+            Text(labels[speed.coerceIn(0,3)]+" ▾",color=ink,fontSize=12.sp,maxLines=1)
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+            for((index,label) in labels.withIndex()) {
+                DropdownMenuItem(text={Text((if(index==speed)"✓  " else "    ")+label)},
+                    onClick={expanded=false;onSpeedChange(index)})
+            }
+        }
+    }
 }
