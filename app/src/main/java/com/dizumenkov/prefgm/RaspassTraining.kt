@@ -42,7 +42,7 @@ internal fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
@@ -82,7 +82,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         hint = null
         state = previous
     }
-    LaunchedEffect(state, collecting, showStats) {
+    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay) {
         if (showStats) return@LaunchedEffect
         if (collecting) {
             if (trickDelay != null) {
@@ -196,6 +196,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             if(undoState!=null) TextButton(onClick={undoMove()}) { Text("Отмена",color=ink) }
             if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null && !hintRequested) { Text("Подсказка",color=ink) }
             TextButton(onClick={showStats=true}) { Text("Статистика",color=ink) }
+            TableSpeed(speed,onSpeedChange,ink)
             TextButton(onClick=onBack) { Text("Выход",color=ink) }
         }
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
