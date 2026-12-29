@@ -29,13 +29,25 @@ object ContractBot {
             return RaspassBot.choose(hand,trick,history,difficulty,random)
         val trump=contract?.strain?.trump
         val lead=trick.firstOrNull()?.card?.suit
-        fun power(c:Card)=c.rank.ordinal+when { c.suit==trump->20; c.suit==lead->10; else->0 }
+        fun power(c:Card)=when { c.suit==trump->20+c.rank.ordinal; c.suit==lead->10+c.rank.ordinal; else->-1 }
         val high=trick.maxByOrNull { power(it.card) }
         val partnerWinning=high!=null && declarer!=null && player!=declarer && high.playerId!=declarer
         val winners=legal.filter { high==null || power(it)>power(high.card) }
         val seen=(history.flatten()+trick).map { it.card }.toSet()+hand
         fun outstandingHigher(c:Card)=Rank.entries.count { it.ordinal>c.rank.ordinal && Card(c.suit,it) !in seen }
-        if(partnerWinning && !misere) return legal.minBy { power(it) }
+        if(misere && declarer!=null && player!=declarer) {
+            // Defenders cooperate to force the declarer to take a trick.
+            if(high?.playerId==declarer) {
+                val under=legal.filter { power(it)<power(high.card) }
+                if(under.isNotEmpty()) return under.maxBy { it.rank.ordinal }
+            }
+            if(lead==null) return legal.minBy { it.rank.ordinal }
+            return legal.minBy { power(it) }
+        }
+        if(partnerWinning) {
+            val under=legal.filter { power(it)<power(requireNotNull(high).card) }
+            if(under.isNotEmpty()) return under.minBy { it.rank.ordinal }
+        }
         if(trick.isNotEmpty() && winners.isNotEmpty()) return if(trick.size==2) winners.minBy { power(it) } else winners.maxBy { power(it) }
         if(trick.isNotEmpty()) return legal.minBy { power(it) }
         return if(difficulty==Difficulty.HARD) legal.minWith(compareBy({outstandingHigher(it)},{-it.rank.ordinal})) else legal.maxBy { it.rank.ordinal }
