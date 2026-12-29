@@ -1,6 +1,15 @@
 package com.dizumenkov.prefgm
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.dizumenkov.prefgm.rules.PlayedCard
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -22,12 +31,14 @@ fun RaspassTraining(policy: RaspassPolicy, onBack: () -> Unit) {
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
     var lastTrick by remember { mutableStateOf("") }
+    var lastCards by remember { mutableStateOf(emptyList<PlayedCard>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = listOf("Вы","Соперник 1","Соперник 2")
     fun move(card: Card) {
         val old = state
         val next = old.play(old.turn,card)
         if (next.completed > old.completed) {
+            lastCards = old.trick + PlayedCard(old.turn,card)
             lastTrick = (old.trick.map { cardLabel(it.card) } + cardLabel(card)).joinToString("  ") +
                 " — взял: " + names[next.turn]
         }
@@ -44,34 +55,74 @@ fun RaspassTraining(policy: RaspassPolicy, onBack: () -> Unit) {
             move(legal.minBy { it.rank.ordinal })
         }
     }
-    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceBetween) {
-        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Распасы • тренировка №$round",style=MaterialTheme.typography.titleLarge)
-            Text("Цена взятки: ${policy.price(round)}")
+    val legal = if (!state.complete && state.turn == 0) state.legalCards() else emptyList()
+    val white = Color(0xFFF4F5E9)
+    Column(Modifier.fillMaxSize().background(Color(0xFF174D38),RoundedCornerShape(16.dp)).padding(8.dp),
+        verticalArrangement=Arrangement.SpaceBetween) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Распасы №$round • цена ${policy.price(round)}",color=white, fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick=onBack) { Text("Выход") }
+            Text(if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
+            TextButton(onClick=onBack) { Text("Выход",color=white) }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-            for (id in 0..2) Text("${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}")
-        }
-        Text(if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}")
-        Text("Стол: " + state.trick.joinToString("   ") { "${names[it.playerId]}: ${cardLabel(it.card)}" })
-        Text("Последняя взятка: $lastTrick")
-        if(state.complete) {
-            Text("Результат: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
-            Button(onClick={
-                dealer=Dealer.nextDealer(dealer,3)
-                round++
-                lastTrick=""
-                state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
-            }) { Text("Следующие распасы") }
-        } else {
-            val legal = if(state.turn==0) state.legalCards() else emptyList()
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
-                    OutlinedButton(onClick={move(card)},enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+            for(id in 1..2) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(names[id] + if(dealer==id) " • сдаёт" else "",color=white,fontSize=13.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                        repeat(state.hands.getValue(id).size) {
+                            Box(Modifier.size(12.dp,20.dp).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,white,RoundedCornerShape(3.dp)))
+                        }
+                    }
+                    Text("Взятки: ${state.tricks.getValue(id)} • гора: ${totals.getValue(id)}",color=white,fontSize=12.sp)
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+            val shown = state.trick.ifEmpty { lastCards }
+            for(id in listOf(1,0,2)) {
+                Column(Modifier.width(86.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(names[id],color=white,fontSize=11.sp)
+                    val card=shown.firstOrNull { it.playerId==id }?.card
+                    if(card!=null) TrainingCard(card, true, null, Modifier.size(44.dp,60.dp))
+                    else Box(Modifier.size(44.dp,60.dp).border(1.dp,Color(0xFF62927B),RoundedCornerShape(5.dp)))
+                }
+            }
+        }
+        Text(if(state.trick.isEmpty()) lastTrick else "Взятка ${state.completed+1} из 10",color=white,fontSize=12.sp)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}" + if(dealer==0) " • сдаёте" else "",color=white,fontSize=13.sp)
+            Spacer(Modifier.weight(1f))
+            if(state.complete) Button(onClick={
+                dealer=Dealer.nextDealer(dealer,3)
+                round++
+                lastTrick=""
+                lastCards=emptyList()
+                state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
+            }) { Text("Следующие распасы") }
+        }
+        if(!state.complete) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
+                for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
+                    TrainingCard(card,card in legal,{ if(!state.complete && state.turn==0 && card in state.legalCards()) move(card) },Modifier.size(48.dp,66.dp))
+                }
+            }
+        } else {
+            Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" },color=white)
+        }
+    }
+}
+
+@Composable
+private fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, modifier: Modifier) {
+    val shape=RoundedCornerShape(5.dp)
+    val ink=if(card.suit==Suit.HEARTS || card.suit==Suit.DIAMONDS) Color(0xFFB51E32) else Color(0xFF171B20)
+    val label=cardLabel(card)
+    val action=if(onClick!=null) Modifier.clickable(enabled=enabled,onClick=onClick) else Modifier
+    Box(modifier.background(if(enabled) Color.White else Color(0xFFB4C0B8),shape)
+        .border(1.dp,if(enabled) Color(0xFFDBC58A) else Color(0xFF85968B),shape).then(action).padding(4.dp)) {
+        Text(label,Modifier.align(Alignment.TopStart),color=ink,fontSize=12.sp,fontWeight=FontWeight.Bold)
+        Text(label.takeLast(1),Modifier.align(Alignment.Center),color=ink,fontSize=24.sp)
+        Text(label,Modifier.align(Alignment.BottomEnd),color=ink,fontSize=10.sp)
     }
 }
