@@ -1,6 +1,18 @@
 name: Android APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'core/**'
+      - 'data/**'
+      - '**/*.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/android.yml'
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -28,7 +40,7 @@ jobs:
           test -x "$MANAGER"
           "$MANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;36.0.0"
       - name: Verify core and build APK
-        run: bash ./gradlew :core:model:test :core:rules:test :core:engine:test :core:scoring:test :core:ai:test :app:assembleDebug :app:lintDebug --stacktrace
+        run: bash ./gradlew :core:model:test :core:rules:test :core:engine:test :core:scoring:test :core:ai:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: pref-gm-1.0-rc1-debug
