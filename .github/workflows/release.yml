@@ -15,7 +15,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Install Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
       - name: Verify core and Android lint
         run: bash ./gradlew :core:model:test :core:rules:test :core:engine:test :core:scoring:test :core:ai:test :app:lintDebug --stacktrace
