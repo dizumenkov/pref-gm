@@ -65,20 +65,23 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val difficulty=bot.difficulty
         val action=when(o.phase) {
             GamePhase.AUCTION -> {
-                val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map { it.contract },difficulty,bot.riskLevel)
-                DealAction.Auction(if(bid!=null) AuctionAction.Bid(bid) else AuctionAction.Pass)
+                val advice=withContext(Dispatchers.Default) { ContractBot.auction(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map{it.contract},AuctionAction.Misere in o.legalAuctionActions,bot) }
+                DealAction.Auction(if(advice.misere) AuctionAction.Misere else advice.contract?.let{AuctionAction.Bid(it)} ?: AuctionAction.Pass)
             }
             GamePhase.DISCARD -> {
                 val order=withContext(Dispatchers.Default) { ContractBot.order(o.hand,o.minimumContract,o.misere,bot) }
                 if(o.misere) DealAction.OrderMisere(order.discard) else DealAction.Order(order.discard,requireNotNull(order.contract))
             }
-            GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(true) else DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
+            GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(preferOpen(o.hand,o.contract,bot)) else DealAction.Defend(recommendDefense(o.hand,o.contract,controller.legalDefenseChoices(),bot,controller.awaitingReturnWhist()))
             GamePhase.PLAYING -> {
                 val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
                 val history=controller.publicTrickHistory()
                 val contract=if(o.misere)null else o.contract
+                val visible=controller.openHands()
+                val dead=controller.ownDiscard(id)
+                val talon=controller.publicTalon()
                 val card=withContext(Dispatchers.Default) {
-                    Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot)
+                    Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot,knownHands=visible,knownDead=dead,knownTalon=talon)
                         ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,difficulty,o.misere)
                 }
                 DealAction.Play(card)
@@ -114,35 +117,35 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val defense=controller.legalDefenseChoices()
         val choosingMode=controller.awaitingDefenseMode()
         val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
+        val visible=controller.openHands()
+        val dead=controller.ownDiscard(0)
+        val publicTalon=controller.publicTalon()
+        val returning=controller.awaitingReturnWhist()
         var suggestedCard:Card?=null
         val advice=withContext(Dispatchers.Default) {
             when(o.phase) {
                 GamePhase.AUCTION -> {
-                    val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map{it.contract},profile.difficulty,profile.riskLevel)
-                    if(bid==null) "Пас. По оценке силы руки безопасная контрактная заявка не найдена. Мизер оценивайте отдельно."
-                    else "Заявка: "+contractLabel(bid)+". Оценка силы руки: "+String.format(java.util.Locale.getDefault(),"%.1f",ContractBot.strength(o.hand,bid.strain))+". Прикуп неизвестен."
+                    val choice=ContractBot.auction(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map{it.contract},AuctionAction.Misere in o.legalAuctionActions,profile)
+                    when {
+                        choice.misere -> "Мизер. Низкая оценка риска взяток после моделирования прикупа; успех не гарантирован."
+                        choice.contract!=null -> "Заявка: "+contractLabel(requireNotNull(choice.contract))+". Учтены возможные прикупы и варианты сноса."
+                        else -> "Пас. По модели достаточно надёжной заявки не найдено."
+                    }
                 }
                 GamePhase.DISCARD -> {
                     val result=ContractBot.order(o.hand,o.minimumContract,o.misere,profile)
                     "Снести: "+result.discard.joinToString(" "){cardLabel(it)}+". Заказать: "+(result.contract?.let{contractLabel(it)} ?: "Мизер")+". Рекомендация по перебору вариантов сноса."
                 }
                 GamePhase.WHISTING -> {
-                    if(choosingMode) "В открытую: можно согласовать игру обеих рук защиты. Это не гарантия выигрыша."
-                    else if(defense.size==1) "Обязательное действие: "+when(defense.first()){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}
+                    if(choosingMode) "Рекомендация: "+(if(preferOpen(o.hand,o.contract,profile))"в открытую" else "в закрытую")+". Оценка предварительная."
                     else {
-                        val strength=o.contract?.let{ContractBot.strength(o.hand,it.strain)} ?: 0.0
-                        val choice=when {
-                            strength>=2.0 && DefenseChoice.WHIST in defense -> "Вист"
-                            strength>=1.0 && DefenseChoice.HALF_WHIST in defense -> "Полвиста"
-                            DefenseChoice.PASS in defense -> "Пас"
-                            else -> "Вист"
-                        }
-                        "Рекомендация: $choice. Предварительная оценка силы защитной руки: "+String.format(java.util.Locale.getDefault(),"%.1f",strength)+"."
+                        val choice=recommendDefense(o.hand,o.contract,defense,profile,returning)
+                        "Рекомендация: "+when(choice){DefenseChoice.WHIST->if(returning)"Вернуть вист" else "Вист";DefenseChoice.PASS->if(returning)"Подтвердить полвиста" else "Пас";DefenseChoice.HALF_WHIST->"Полвиста"}+". Учтены разрешённые действия и сила руки."
                     }
                 }
                 GamePhase.PLAYING -> {
                     val contract=if(o.misere)null else o.contract
-                    val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile)
+                    val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile,knownHands=visible,knownDead=dead,knownTalon=publicTalon)
                     val card=simulated ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
                     suggestedCard=card
                     "Ход: "+cardLabel(card)+". "+if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
@@ -306,5 +309,23 @@ private fun OpponentPanel(id:Int,name:String,o:PlayerObservation,count:Int,cards
         else if(textMode) Text("Карт: $count",color=ink,fontSize=12.sp)
         else ClosedTableHand(count)
         o.tricks[id]?.let{Text("Взятки: $it",color=ink,fontSize=12.sp)}
+    }
+}
+
+private fun preferOpen(hand:List<Card>,contract:Contract?,bot:BotSettings):Boolean =
+    contract!=null && (ContractBot.defenseStrength(hand,contract)<2.5 || bot.riskLevel<45)
+
+private fun recommendDefense(hand:List<Card>,contract:Contract?,legal:List<DefenseChoice>,bot:BotSettings,returning:Boolean):DefenseChoice {
+    require(legal.isNotEmpty())
+    if(legal.size==1)return legal.first()
+    val c=requireNotNull(contract)
+    val strength=ContractBot.defenseStrength(hand,c)
+    val minimum=when(c.tricks){6->4;7->2;else->1}
+    val threshold=minimum/2.0+(50-bot.riskLevel)/100.0+if(returning)0.25 else 0.0
+    return when {
+        strength>=threshold && DefenseChoice.WHIST in legal -> DefenseChoice.WHIST
+        strength>=threshold*0.5 && DefenseChoice.HALF_WHIST in legal -> DefenseChoice.HALF_WHIST
+        DefenseChoice.PASS in legal -> DefenseChoice.PASS
+        else -> legal.first()
     }
 }
