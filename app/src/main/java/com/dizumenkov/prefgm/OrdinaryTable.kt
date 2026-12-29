@@ -187,10 +187,12 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val left=sideOrder.filterIndexed { index,_->index%2==0 }
         val right=sideOrder.filterIndexed { index,_->index%2==1 }
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(0.30f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                for(id in left) OpponentPanel(id, names[id], observation, counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
+            Column(Modifier.weight(if(left.any{it in openHands})0.34f else 0.30f).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                for(id in left) Box(Modifier.weight(if(id in openHands)2f else 1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
+                }
             }
-            Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)) {
+            Column(Modifier.weight(if(openHands.isEmpty())0.40f else 0.34f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)) {
             if(observation.phase==GamePhase.AUCTION) {
             Text("Прикуп",color=ink,fontSize=12.sp)
             if(textMode) Text("2 закрытые карты",color=ink)
@@ -263,10 +265,13 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=Color(0xFFE8CE89),fontSize=18.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        for(played in if(collecting) lastCards else observation.trick) Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text(names[played.playerId],color=ink,fontSize=11.sp)
-                            if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(48.dp,66.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                        val w=minOf(48.dp,((maxWidth-8.dp)/3).coerceAtLeast(1.dp))
+                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            for(played in if(collecting) lastCards else observation.trick) Column(Modifier.width(w),horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text(names[played.playerId],color=ink,fontSize=11.sp,maxLines=1)
+                                if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(w,w*1.375f))
+                            }
                         }
                     }
                 }
@@ -280,8 +285,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 else -> Unit
             }
                         }
-            Column(Modifier.weight(0.30f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                for(id in right) OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
+            Column(Modifier.weight(if(right.any{it in openHands})0.34f else 0.30f).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                for(id in right) Box(Modifier.weight(if(id in openHands)2f else 1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
+                }
                 if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт"+(observation.tricks[observation.dealer]?.let{" • взятки: $it"} ?: ""),color=if(winner==observation.dealer)Color(0xFFE8CE89) else ink,fontSize=11.sp)
             }
         }
