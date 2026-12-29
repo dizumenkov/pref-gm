@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, onBack: () -> Unit, onPool: () -> Unit) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit) {
     var collecting by remember(controller) { mutableStateOf(false) }
     var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
     var revision by remember(controller) { mutableIntStateOf(0) }
@@ -34,6 +34,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             collecting=true
         }
         revision++
+        if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
     LaunchedEffect(controller,revision,collecting) {
         if(collecting) {
@@ -47,7 +48,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val action=when(o.phase) {
             GamePhase.AUCTION -> {
                 val bid=o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().firstOrNull()
-                val strength=o.hand.sumOf { when(it.rank){Rank.ACE->2;Rank.KING->1;else->0} }
+                val strength=o.hand.count { it.rank==Rank.ACE }*2+o.hand.count { it.rank==Rank.KING }
                 DealAction.Auction(if(bid!=null && bid.contract.tricks==6 && strength>=5) bid else AuctionAction.Pass)
             }
             GamePhase.DISCARD -> {
@@ -80,7 +81,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     Column(Modifier.fillMaxSize().background(background,RoundedCornerShape(12.dp)).padding(8.dp),
         verticalArrangement=Arrangement.SpaceBetween) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("$variant • Пуля ${settings.pulyaLimit}",color=ink)
+            Text("$variant • Раздача $round • Пуля ${settings.pulyaLimit}",color=ink)
             Spacer(Modifier.weight(1f))
             TextButton(onClick=onPool){Text("Пулька",color=ink)}
             TextButton(onClick=onBack){Text("Выход",color=ink)}
@@ -154,6 +155,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
                 GamePhase.DEAL_COMPLETED -> {
                     Text("Раздача завершена",color=ink)
+                    if(!collecting) Button(onClick=onNext) { Text("Следующая раздача") }
                     if(collecting) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         for(played in lastCards) Text(cardLabel(played.card),color=ink)
                     }
