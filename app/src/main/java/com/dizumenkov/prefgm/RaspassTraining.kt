@@ -150,7 +150,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Распасы №$round • цена ${policy.price(round)}")
                 Spacer(Modifier.weight(1f))
-                if (collecting && showContinue) Button(onClick={ collecting=false }) { Text("Продолжить") }
+                
                 if (undoState != null) TextButton(onClick={undoMove()}) { Text("Отменить ход") }
                 if (useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка") }
                 TextButton(onClick=onBack) { Text("Выход") }
@@ -161,6 +161,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Последняя взятка: $lastTrick",Modifier.weight(1f))
                 TextButton(onClick={showStats=true}) { Text("Статистика") }
+                if (collecting && (showContinue || trickDelay==null)) Button(onClick={ collecting=false },colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
             }
             if(state.complete) {
                 Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
@@ -192,7 +193,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Распасы №$round • цена ${policy.price(round)}",color=white, fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=Color(0xFFFFD477))
-            if (collecting && showContinue) Button(onClick={ collecting=false }) { Text("Продолжить") }
+            
             if (undoState != null) TextButton(onClick={undoMove()}) { Text("Отменить ход") }
                 if (useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка",color=if(legal.isNotEmpty()) white else Color.Gray) }
             TextButton(onClick=onBack) { Text("Выход",color=white) }
@@ -226,7 +227,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}" + if(dealer==0) " • сдаёте" else "",color=white,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick={showStats=true}) { Text("Статистика",color=white) }
-            if(state.complete) Button(enabled=!collecting,onClick={
+            if (collecting && (showContinue || trickDelay==null)) Button(onClick={ collecting=false },colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
+            else if(state.complete) Button(enabled=!collecting,onClick={
                 dealer=Dealer.nextDealer(dealer,3)
                 round++
                 lastTrick=""
