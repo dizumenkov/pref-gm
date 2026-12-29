@@ -20,6 +20,7 @@ import com.dizumenkov.prefgm.engine.*
 import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 import kotlinx.coroutines.delay
+import com.dizumenkov.prefgm.ai.RaspassBot
 
 private fun handSuitOrder(suit: Suit): Int = when(suit) {
     Suit.SPADES -> 0
@@ -33,12 +34,13 @@ private fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, difficulties: List<Difficulty>, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
     var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
+    var history by remember { mutableStateOf(emptyList<List<PlayedCard>>()) }
     var lastCards by remember { mutableStateOf(emptyList<PlayedCard>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = listOf("Вы","Соперник 1","Соперник 2")
@@ -48,6 +50,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         if (next.completed > old.completed) {
             collecting = true
             lastCards = old.trick + PlayedCard(old.turn,card)
+            history = history + listOf(lastCards)
             lastTrick = (old.trick.map { cardLabel(it.card) } + cardLabel(card)).joinToString("  ") +
                 " — взял: " + names[next.turn]
         }
@@ -67,8 +70,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         }
         if (!state.complete && state.turn != 0) {
             delay(moveDelay)
-            val legal = state.legalCards()
-            move(legal.minBy { it.rank.ordinal })
+            move(RaspassBot.choose(state.hands.getValue(state.turn), state.trick, history, difficulties[state.turn-1]))
         }
     }
     val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
@@ -91,6 +93,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                     round++
                     lastTrick=""
                     lastCards=emptyList()
+                    history=emptyList()
                     state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
                 }) { Text("Следующие распасы") }
             } else {
@@ -148,6 +151,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 round++
                 lastTrick=""
                 lastCards=emptyList()
+                    history=emptyList()
                 state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
             }) { Text("Следующие распасы") }
         }
