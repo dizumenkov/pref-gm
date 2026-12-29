@@ -48,6 +48,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
     var undoState by remember { mutableStateOf<LowTrickPlay?>(null) }
     var hint by remember { mutableStateOf<RaspassHint?>(null) }
+    var hintRequested by remember { mutableStateOf(false) }
     var collecting by remember { mutableStateOf(false) }
     var lastTrick by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<List<PlayedCard>>()) }
@@ -57,7 +58,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = (0..2).map { opponentName(it) }
     fun move(card: Card) {
-        hint = null
+        hint = null; hintRequested=false
         val old = state
         val next = old.play(old.turn,card)
         undoState = if (old.turn == 0 && next.completed == old.completed) old else null
@@ -107,8 +108,32 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
     fun requestHint() {
         if (useHints && !collecting && !state.complete && state.turn == 0) {
-            hint = RaspassAdvisor.advise(state.hands.getValue(0),state.trick,history)
+            hintRequested=true
         }
+    }
+    LaunchedEffect(state,hintRequested,showStats) {
+        if(!hintRequested || showStats || !useHints || legal.isEmpty()) return@LaunchedEffect
+        val pending=state
+        val publicHistory=history
+        val suggestion=withContext(Dispatchers.Default) {
+            val hand=pending.hands.getValue(0)
+            val card=Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,BotSettings("Советник",Difficulty.HARD,50,100))
+            if(card==null) RaspassAdvisor.advise(hand,pending.trick,publicHistory)
+            else {
+                val lead=pending.trick.firstOrNull()?.card?.suit
+                val high=pending.trick.filter{it.card.suit==lead}.maxOfOrNull{it.card.rank.ordinal}
+                val reason=when {
+                    pending.legalCards().size==1 -> HintReason.FORCED
+                    lead==null -> HintReason.LEAD_RISK
+                    card.suit!=lead -> HintReason.DISCARD
+                    high!=null && card.rank.ordinal<high -> HintReason.UNDERPLAY
+                    else -> HintReason.FOLLOW_RISK
+                }
+                RaspassHint(card,reason)
+            }
+        }
+        if(state===pending && !showStats) hint=suggestion
+        hintRequested=false
     }
     val currentHint = hint
     if (currentHint != null && currentHint.card in legal) {
@@ -169,7 +194,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Распасы №$round • цена ${policy.price(round)}",color=ink,fontSize=14.sp)
             Spacer(Modifier.weight(1f))
             if(undoState!=null) TextButton(onClick={undoMove()}) { Text("Отмена",color=ink) }
-            if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null) { Text("Подсказка",color=ink) }
+            if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null && !hintRequested) { Text("Подсказка",color=ink) }
             TextButton(onClick={showStats=true}) { Text("Статистика",color=ink) }
             TextButton(onClick=onBack) { Text("Выход",color=ink) }
         }
