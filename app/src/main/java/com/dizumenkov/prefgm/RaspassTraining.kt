@@ -26,7 +26,7 @@ private fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
@@ -56,6 +56,36 @@ fun RaspassTraining(policy: RaspassPolicy, onBack: () -> Unit) {
         }
     }
     val legal = if (!state.complete && state.turn == 0) state.legalCards() else emptyList()
+    if (textMode) {
+        Column(Modifier.fillMaxSize(), verticalArrangement=Arrangement.SpaceBetween) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Распасы №$round • цена ${policy.price(round)}")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick=onBack) { Text("Выход") }
+            }
+            Text((0..2).joinToString("   ") { id -> "${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}" })
+            Text("Сдаёт: ${names[dealer]} • " + if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}")
+            Text("Стол: " + state.trick.joinToString("   ") { "${names[it.playerId]}: ${cardLabel(it.card)}" })
+            Text("Последняя взятка: $lastTrick")
+            if(state.complete) {
+                Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
+                Button(onClick={
+                    dealer=Dealer.nextDealer(dealer,3)
+                    round++
+                    lastTrick=""
+                    lastCards=emptyList()
+                    state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
+                }) { Text("Следующие распасы") }
+            } else {
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    for(card in state.hands.getValue(0).sortedWith(compareBy({it.suit.ordinal},{it.rank.ordinal}))) {
+                        OutlinedButton(onClick={ if(!state.complete && state.turn==0 && card in state.legalCards()) move(card) },enabled=card in legal,contentPadding=PaddingValues(8.dp)) { Text(cardLabel(card)) }
+                    }
+                }
+            }
+        }
+        return
+    }
     val white = Color(0xFFF4F5E9)
     Column(Modifier.fillMaxSize().background(Color(0xFF174D38),RoundedCornerShape(16.dp)).padding(8.dp),
         verticalArrangement=Arrangement.SpaceBetween) {
