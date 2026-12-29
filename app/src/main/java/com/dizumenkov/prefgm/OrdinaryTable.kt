@@ -22,6 +22,7 @@ import com.dizumenkov.prefgm.model.*
 
 @Composable
 internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit) {
+    var viewingTalon by remember(controller) { mutableStateOf(controller.phase==GamePhase.DISCARD) }
     var collecting by remember(controller) { mutableStateOf(false) }
     var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
     var hint by remember(controller) { mutableStateOf<Card?>(null) }
@@ -32,6 +33,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     fun act(id:Int,action:DealAction) {
         val before=controller.observe(0)
         controller.dispatch(id,action)
+        if(before.phase==GamePhase.AUCTION && controller.phase==GamePhase.DISCARD) viewingTalon=true
         hint=null
         if(action is DealAction.Play && before.trick.size==2) {
             lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(requireNotNull(before.turn),action.card)
@@ -40,7 +42,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         revision++
         if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
-    LaunchedEffect(controller,revision,collecting) {
+    LaunchedEffect(controller,revision,collecting,viewingTalon) {
+        if(viewingTalon) {
+            if(trickDelay!=null) { delay(trickDelay); viewingTalon=false }
+            return@LaunchedEffect
+        }
         if(collecting) {
             if(trickDelay!=null) { delay(trickDelay); collecting=false }
             return@LaunchedEffect
@@ -67,7 +73,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     }
     val counts=controller.publicHandCounts()
     val talon=controller.publicTalon()
-    val myTurn=controller.actingPlayer()==0 && !collecting
+    val myTurn=controller.actingPlayer()==0 && !collecting && !viewingTalon
     val activeCards=if(myTurn && observation.phase==GamePhase.PLAYING) controller.observe(requireNotNull(controller.turn)).legalCards else emptyList()
     val openHands=controller.openHands()
     val ordering=myTurn && observation.phase==GamePhase.DISCARD
@@ -146,7 +152,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
             if(collecting && (showContinue || trickDelay==null)) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
-            when(observation.phase) {
+            if(viewingTalon) {
+                if(showContinue || trickDelay==null) TextButton(onClick={viewingTalon=false}) { Text("Продолжить",color=ink) }
+            } else when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
                     Row {
