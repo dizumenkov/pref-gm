@@ -56,7 +56,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var showStats by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf(emptyList<Map<Int,Int>>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
-    val names = (0..2).map { opponentName(it) }
+    val names = seatNames(bots)
     fun move(card: Card) {
         hint = null; hintRequested=false
         val old = state
@@ -172,7 +172,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 Text(label,Modifier.weight(1.5f))
                 for(value in values) Text(value,Modifier.weight(1f))
             }
-            Text("История: № / цена / взятки (вы, соперник 1, соперник 2)")
+            Text("История: № / цена / взятки ("+names.joinToString(", ")+")")
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
                 items(results.size) { index ->
                     val result=results[index]
@@ -211,7 +211,6 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Box(Modifier.weight(0.30f),contentAlignment=Alignment.Center) { Side(1) }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                 Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp)
-                Text(names.indices.joinToString(" • "){names[it]+": "+state.tricks.getValue(it)},color=ink,fontSize=11.sp)
                 if(collecting) Text("Взятку взял: ${names[state.turn]}",color=ink,fontSize=12.sp)
                 val shown=if(collecting)lastCards else state.trick
                 if(!state.complete || collecting) Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
