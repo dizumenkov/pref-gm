@@ -15,7 +15,7 @@ import com.dizumenkov.prefgm.model.ScoreBoard
 
 /** Traditional rectangular score sheet: outer whists, mountain, pool, central seat labels. */
 @Composable
-internal fun ClassicPool(board: ScoreBoard) {
+internal fun ClassicPool(board: ScoreBoard, names:List<String> = board.players.map { opponentName(it.playerId) }) {
     val ink=MaterialTheme.colorScheme.onSurface
     val paper=MaterialTheme.colorScheme.surface
     Canvas(Modifier.fillMaxWidth().height(260.dp)) {
@@ -69,7 +69,7 @@ internal fun ClassicPool(board: ScoreBoard) {
         }
         fun seat(index:Int,side:String) {
             val player=players[index]
-            val name=opponentName(player.playerId)
+            val name=names[player.playerId]
             val others=players.filter { it.playerId!=player.playerId }
             val positions=if(n==3) listOf(.29f,.71f) else listOf(.25f,.5f,.75f)
             when(side) {
@@ -95,7 +95,7 @@ internal fun ClassicPool(board: ScoreBoard) {
                 }
             }
             for((j,other) in others.withIndex()) {
-                val value="${opponentName(other.playerId)}: ${player.whists[other.playerId] ?: 0}"
+                val value="${names[other.playerId]}: ${player.whists[other.playerId] ?: 0}"
                 val t=positions[j]
                 when(side) {
                     "left" -> label(value,.08f,t,.155f,.12f)
