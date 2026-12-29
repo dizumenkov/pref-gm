@@ -25,14 +25,14 @@ import com.dizumenkov.prefgm.ai.RaspassAdvisor
 import com.dizumenkov.prefgm.ai.RaspassHint
 import com.dizumenkov.prefgm.ai.HintReason
 
-private fun handSuitOrder(suit: Suit): Int = when(suit) {
+internal fun handSuitOrder(suit: Suit): Int = when(suit) {
     Suit.SPADES -> 0
     Suit.DIAMONDS -> 1
     Suit.CLUBS -> 2
     Suit.HEARTS -> 3
 }
 
-private fun cardLabel(c: Card): String =
+internal fun cardLabel(c: Card): String =
     listOf("7","8","9","10","В","Д","К","Т")[c.rank.ordinal] +
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
@@ -251,7 +251,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
 }
 
 @Composable
-private fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, modifier: Modifier) {
+internal fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, modifier: Modifier) {
     val shape=RoundedCornerShape(5.dp)
     val ink=if(card.suit==Suit.HEARTS || card.suit==Suit.DIAMONDS) Color(0xFFB51E32) else Color(0xFF171B20)
     val label=cardLabel(card)
