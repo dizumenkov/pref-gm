@@ -92,7 +92,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=ink,fontSize=13.sp)
                     observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
-                    observation.defenseChoices[id]?.let { Text(if(it==DefenseChoice.WHIST)"Вист" else "Пас",color=ink,fontSize=12.sp) }
+                    observation.defenseChoices[id]?.let { Text(when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"},color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
                     else if(textMode) Text("${counts.getValue(id)} закрытых карт",color=ink)
                     else Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -145,8 +145,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 }
                 GamePhase.WHISTING -> if(myTurn) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text("Вист") }
-                    if(DefenseChoice.PASS in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.PASS))}) { Text("Пас") }
+                    Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text(if(controller.awaitingReturnWhist()) "Вернуть вист" else "Вист") }
+                    if(DefenseChoice.HALF_WHIST in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.HALF_WHIST))}) { Text("Полвиста") }
+                    if(DefenseChoice.PASS in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.PASS))}) { Text(if(controller.awaitingReturnWhist()) "Подтвердить полвиста" else "Пас") }
                 }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=ink)
@@ -158,7 +159,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 }
                 GamePhase.DEAL_COMPLETED -> {
-                    Text(if((controller.result() as? RoundResult.Ordinary)?.result?.conceded==true) "Оба пас — игра принята" else "Раздача завершена",color=ink)
+                    Text(if((controller.result() as? RoundResult.Ordinary)?.result?.conceded==true) if((controller.result() as? RoundResult.Ordinary)?.result?.defenseChoices?.containsValue(DefenseChoice.HALF_WHIST)==true) "Полвиста — игра принята" else "Оба пас — игра принята" else "Раздача завершена",color=ink)
                     if(!collecting) Button(onClick=onNext) { Text("Следующая раздача") }
                     if(collecting) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         for(played in lastCards) Text(cardLabel(played.card),color=ink)
