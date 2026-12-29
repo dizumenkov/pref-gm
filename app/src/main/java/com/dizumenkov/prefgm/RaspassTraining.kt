@@ -58,6 +58,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var results by remember { mutableStateOf(emptyList<Map<Int,Int>>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = seatNames(bots)
+    val handSlots=remember(round){state.hands.getValue(0)}
     fun move(card: Card) {
         hint = null; hintRequested=false; recommended=null
         val old = state
@@ -232,7 +233,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}"+if(dealer==0)" • сдаёте" else "",color=if(legal.isNotEmpty())gold else ink,fontSize=13.sp)
         Row(Modifier.fillMaxWidth().height(66.dp),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,onCard={card->if(card in legal)move(card)})
+                TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,slots=handSlots,onCard={card->if(card in legal)move(card)})
             }
             Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
                 if(collecting && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable { collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
