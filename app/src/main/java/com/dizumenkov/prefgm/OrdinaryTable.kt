@@ -13,12 +13,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dizumenkov.prefgm.engine.GameController
+import com.dizumenkov.prefgm.engine.*
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, onBack: () -> Unit, onPool: () -> Unit) {
-    val observation=controller.observe(0)
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, onBack: () -> Unit, onPool: () -> Unit) {
+    var revision by remember(controller) { mutableIntStateOf(0) }
+    val observation=remember(controller,revision) { controller.observe(0) }
+    var discard by remember(controller,revision) { mutableStateOf(emptyList<Card>()) }
+    var contract by remember(controller,revision) { mutableStateOf(observation.minimumContract) }
+    fun act(id:Int,action:DealAction) {
+        controller.dispatch(id,action)
+        revision++
+    }
+    LaunchedEffect(controller,revision) {
+        val id=controller.turn ?: return@LaunchedEffect
+        if(id==0) return@LaunchedEffect
+        delay(moveDelay)
+        val o=controller.observe(id)
+        val action=when(o.phase) {
+            GamePhase.AUCTION -> {
+                val bid=o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().firstOrNull()
+                val strength=o.hand.sumOf { when(it.rank){Rank.ACE->2;Rank.KING->1;else->0} }
+                DealAction.Auction(if(bid!=null && bid.contract.tricks==6 && strength>=5) bid else AuctionAction.Pass)
+            }
+            GamePhase.DISCARD -> {
+                val cards=o.hand.sortedBy { it.rank.ordinal }.let { if(o.misere) it.reversed() else it }.take(2)
+                if(o.misere) DealAction.OrderMisere(cards) else DealAction.Order(cards,requireNotNull(o.minimumContract))
+            }
+            GamePhase.WHISTING -> DealAction.Defend(DefenseChoice.WHIST)
+            GamePhase.PLAYING -> DealAction.Play(o.legalCards.minBy { it.rank.ordinal })
+            else -> return@LaunchedEffect
+        }
+        act(id,action)
+    }
+    val counts=controller.publicHandCounts()
+    val talon=controller.publicTalon()
+    val myTurn=observation.turn==0
+    val ordering=myTurn && observation.phase==GamePhase.DISCARD
+    fun selectCard(card:Card) {
+        if(ordering) {
+            discard=if(card in discard) discard-card else if(discard.size<2) discard+card else discard
+        } else if(myTurn && card in observation.legalCards) act(0,DealAction.Play(card))
+    }
+    fun contractLabel(c:Contract):String = c.tricks.toString()+when(c.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}
+    fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
+
     val names=listOf("Вы")+settings.opponents.map { it.name }
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
@@ -37,30 +79,85 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val sittingOut=settings.playerCount==4 && observation.dealer==id
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=ink,fontSize=13.sp)
+                    observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
-                    else if(textMode) Text("10 закрытых карт",color=ink)
+                    else if(textMode) Text("${counts.getValue(id)} закрытых карт",color=ink)
                     else Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-                        repeat(10) { Box(Modifier.size(10.dp,19.dp).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp))) }
+                        repeat(counts.getValue(id)) { Box(Modifier.size(10.dp,19.dp).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp))) }
                     }
                 }
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            if(observation.phase==GamePhase.AUCTION) {
             Text("Прикуп",color=ink)
             if(textMode) Text("2 закрытые карты",color=ink)
             else Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 repeat(2) { Box(Modifier.size(36.dp,48.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
             }
-            Text("Первый ход в торговле: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
-            Text("Торговля — следующий этап",color=ink,fontSize=12.sp)
+            } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
+                Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
+            }
+            Text("Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
+            when(observation.phase) {
+                GamePhase.AUCTION -> if(myTurn) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Row {
+                        TextButton(onClick={act(0,DealAction.Auction(AuctionAction.Pass))}) { Text("Пас",color=ink) }
+                        if(AuctionAction.Misere in observation.legalAuctionActions) TextButton(onClick={act(0,DealAction.Auction(AuctionAction.Misere))}) { Text("Мизер",color=ink) }
+                        Box {
+                            Button(onClick={expanded=true},enabled=observation.legalAuctionActions.any { it is AuctionAction.Bid }) { Text("Заявка") }
+                            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                for(bid in observation.legalAuctionActions.filterIsInstance<AuctionAction.Bid>()) DropdownMenuItem(text={Text(bidLabel(bid))},onClick={expanded=false;act(0,DealAction.Auction(bid))})
+                            }
+                        }
+                    }
+                }
+                GamePhase.DISCARD -> if(ordering) {
+                    Text("Выберите две карты для сноса: ${discard.size}/2",color=ink)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        if(!observation.misere) {
+                            var expanded by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick={expanded=true}) { Text(contract?.let{contractLabel(it)} ?: "Заказ",color=ink) }
+                                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                    for(c in Contract.all().filter { it>=requireNotNull(observation.minimumContract) }) DropdownMenuItem(text={Text(contractLabel(c))},onClick={contract=c;expanded=false})
+                                }
+                            }
+                        }
+                        Button(enabled=discard.size==2,onClick={
+                            act(0,if(observation.misere) DealAction.OrderMisere(discard) else DealAction.Order(discard,requireNotNull(contract)))
+                        }) { Text("Заказать") }
+                    }
+                }
+                GamePhase.WHISTING -> if(myTurn) Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text("Вист") }
+                GamePhase.PLAYING -> {
+                    Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=ink)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        for(played in observation.trick) Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(names[played.playerId],color=ink,fontSize=11.sp)
+                            if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(38.dp,52.dp))
+                        }
+                    }
+                }
+                GamePhase.DEAL_COMPLETED -> Text("Раздача завершена",color=ink)
+                else -> Unit
+            }
+            if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=12.sp)
         }
         Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=ink)
         if(hand.isEmpty()) Text("Вы сдающий, в этой раздаче не играете",color=ink)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
                 if(index>0 && hand[index-1].suit!=card.suit) Spacer(Modifier.width(4.dp))
-                if(textMode) Text(cardLabel(card),color=ink,modifier=Modifier.padding(6.dp))
-                else TrainingCard(card,true,null,Modifier.size(48.dp,66.dp))
+                val enabled=ordering || (myTurn && card in observation.legalCards)
+                val selected=card in discard
+                val modifier=Modifier.size(48.dp,66.dp).then(if(selected) Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else Modifier)
+                if(textMode) Text((if(selected)"✓ " else "")+cardLabel(card),color=ink,modifier=Modifier.clickable(enabled=enabled){selectCard(card)}.padding(6.dp))
+                else Box {
+                    TrainingCard(card,enabled || observation.phase==GamePhase.AUCTION,{selectCard(card)},modifier)
+                    if(selected) Text("✓",color=Color(0xFFB51E32),modifier=Modifier.align(Alignment.Center))
+                }
             }
         }
     }
