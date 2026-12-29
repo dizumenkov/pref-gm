@@ -31,6 +31,7 @@ object Lookahead {
         val samples=if(settings.difficulty==Difficulty.HARD) 8+settings.analysisDepth*40/100 else 4+settings.analysisDepth*12/100
         val horizon=if(settings.difficulty==Difficulty.HARD) 2+settings.analysisDepth*4/100 else 1+settings.analysisDepth*2/100
         val totals=legal.associateWith{0.0}.toMutableMap()
+        val squares=legal.associateWith{0.0}.toMutableMap()
         var accepted=0
         fun next(id:Int)=order[(order.indexOf(id)+1)%3]
         fun reward(winner:Int):Double = when {
@@ -44,7 +45,7 @@ object Lookahead {
             val shuffled=unknown.shuffled(random)
             val first=shuffled.take(sizes.getValue(other[0]))
             val second=shuffled.drop(first.size).take(sizes.getValue(other[1]))
-            if(first.any{other[0] to it.suit in voids} || second.any{other[1] to it.suit in voids})return@repeat
+            if(first.any{(other[0] to it.suit) in voids} || second.any{(other[1] to it.suit) in voids})return@repeat
             val world=mapOf(player to hand,other[0] to first,other[1] to second)
             accepted++
             for(candidate in legal) {
@@ -80,14 +81,19 @@ object Lookahead {
                         val winner=TrickRules.winner(current,trump)
                         val value=reward(winner)
                         score+=discount*value
-                        if(value<0)score+=discount*value*(100-settings.riskLevel)/100.0*.25
+                        
                         discount*=.88;completed++;current=mutableListOf();actor=winner
                     } else actor=next(actor)
                 }
                 totals[candidate]=totals.getValue(candidate)+score
+                squares[candidate]=squares.getValue(candidate)+score*score
             }
         }
         if(accepted==0)return null
-        return legal.maxBy { totals.getValue(it)/accepted }
+        return legal.maxBy {
+            val mean=totals.getValue(it)/accepted
+            val spread=kotlin.math.sqrt((squares.getValue(it)/accepted-mean*mean).coerceAtLeast(0.0))
+            mean+(settings.riskLevel-50)/100.0*spread
+        }
     }
 }
