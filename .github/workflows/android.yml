@@ -17,10 +17,10 @@ jobs:
           gradle-version: '9.3.1'
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Verify core and build APK
+        run: bash ./gradlew :core:model:test :core:rules:test :core:engine:test :core:scoring:test :core:ai:test :app:assembleDebug :app:lintDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: pref-gm-debug
+          name: pref-gm-1.0-rc1-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
