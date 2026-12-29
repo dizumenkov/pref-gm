@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dizumenkov.prefgm.engine.*
 import com.dizumenkov.prefgm.ai.ContractBot
+import com.dizumenkov.prefgm.ai.Lookahead
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
@@ -56,18 +59,28 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         if(id==0) return@LaunchedEffect
         delay(if(controller.canUndo(0)) maxOf(moveDelay,2000L) else moveDelay)
         val o=controller.observe(requireNotNull(controller.turn))
-        val difficulty=settings.opponents[id-1].difficulty
+        val bot=settings.opponents[id-1]
+        val difficulty=bot.difficulty
         val action=when(o.phase) {
             GamePhase.AUCTION -> {
-                val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map { it.contract },difficulty)
+                val bid=ContractBot.bid(o.hand,o.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map { it.contract },difficulty,bot.riskLevel)
                 DealAction.Auction(if(bid!=null) AuctionAction.Bid(bid) else AuctionAction.Pass)
             }
             GamePhase.DISCARD -> {
-                val cards=ContractBot.discard(o.hand,o.minimumContract,o.misere)
-                if(o.misere) DealAction.OrderMisere(cards) else DealAction.Order(cards,requireNotNull(o.minimumContract))
+                val order=ContractBot.order(o.hand,o.minimumContract,o.misere,bot)
+                if(o.misere) DealAction.OrderMisere(order.discard) else DealAction.Order(order.discard,requireNotNull(order.contract))
             }
             GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(true) else DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
-            GamePhase.PLAYING -> DealAction.Play(ContractBot.choose(o.hand,o.trick,controller.publicTrickHistory(),if(o.misere)null else o.contract,o.declarer,o.playerId,difficulty,o.misere))
+            GamePhase.PLAYING -> {
+                val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
+                val history=controller.publicTrickHistory()
+                val contract=if(o.misere)null else o.contract
+                val card=withContext(Dispatchers.Default) {
+                    Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot)
+                        ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,difficulty,o.misere)
+                }
+                DealAction.Play(card)
+            }
             else -> return@LaunchedEffect
         }
         act(id,action)
