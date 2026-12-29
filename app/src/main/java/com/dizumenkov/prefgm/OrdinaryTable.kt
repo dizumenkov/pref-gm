@@ -106,6 +106,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
 
     val names=seatNames(settings.opponents)
+    val winner=if(collecting && lastCards.size==3) com.dizumenkov.prefgm.rules.TrickRules.winner(lastCards,observation.contract?.strain?.trump) else null
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
@@ -180,7 +181,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val right=sideOrder.filterIndexed { index,_->index%2==1 }
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(0.30f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                for(id in left) OpponentPanel(id, names[id], observation, counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended)
+                for(id in left) OpponentPanel(id, names[id], observation, counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
             }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)) {
             if(observation.phase==GamePhase.AUCTION) {
@@ -206,15 +207,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             } else when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
-                    Row {
-                        TextButton(onClick={act(0,DealAction.Auction(AuctionAction.Pass))}) { Text("Пас",color=ink) }
-                        if(AuctionAction.Misere in observation.legalAuctionActions) TextButton(onClick={act(0,DealAction.Auction(AuctionAction.Misere))}) { Text("Мизер",color=ink) }
-                        Box {
-                            Button(onClick={expanded=true},enabled=observation.legalAuctionActions.any { it is AuctionAction.Bid }) { Text("Заявка") }
-                            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                                for(bid in observation.legalAuctionActions.filterIsInstance<AuctionAction.Bid>()) DropdownMenuItem(text={Text(bidLabel(bid))},onClick={expanded=false;act(0,DealAction.Auction(bid))})
-                            }
-                        }
+                    Button(onClick={expanded=true}) { Text("Торговля ▾") }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                        for(action in observation.legalAuctionActions.sortedBy{if(it==AuctionAction.Pass)0 else if(it==AuctionAction.Misere)1 else 2})
+                            DropdownMenuItem(text={Text(bidLabel(action))},onClick={expanded=false;act(0,DealAction.Auction(action))})
                     }
                 }
                 GamePhase.DISCARD -> if(ordering) {
@@ -241,13 +237,21 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }) { Text("Заказать") }
                     }
                 }
-                GamePhase.WHISTING -> if(myTurn && controller.awaitingDefenseMode()) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={act(0,DealAction.ChooseOpen(true))}) { Text("В открытую") }
-                    Button(onClick={act(0,DealAction.ChooseOpen(false))}) { Text("В закрытую") }
-                } else if(myTurn) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={act(0,DealAction.Defend(DefenseChoice.WHIST))}) { Text(if(controller.awaitingReturnWhist()) "Вернуть вист" else "Вист") }
-                    if(DefenseChoice.HALF_WHIST in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.HALF_WHIST))}) { Text("Полвиста") }
-                    if(DefenseChoice.PASS in controller.legalDefenseChoices()) Button(onClick={act(0,DealAction.Defend(DefenseChoice.PASS))}) { Text(if(controller.awaitingReturnWhist()) "Подтвердить полвиста" else "Пас") }
+                GamePhase.WHISTING -> if(myTurn) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Button(onClick={expanded=true}) { Text("Защита ▾") }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                        if(controller.awaitingDefenseMode()) {
+                            for(open in listOf(true,false)) DropdownMenuItem(text={Text(if(open)"В открытую" else "В закрытую")},onClick={expanded=false;act(0,DealAction.ChooseOpen(open))})
+                        } else for(choice in controller.legalDefenseChoices()) {
+                            val label=when(choice){
+                                DefenseChoice.WHIST->if(controller.awaitingReturnWhist())"Вернуть вист" else "Вист"
+                                DefenseChoice.PASS->if(controller.awaitingReturnWhist())"Подтвердить полвиста" else "Пас"
+                                DefenseChoice.HALF_WHIST->"Полвиста"
+                            }
+                            DropdownMenuItem(text={Text(label)},onClick={expanded=false;act(0,DealAction.Defend(choice))})
+                        }
+                    }
                 }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=Color(0xFFE8CE89),fontSize=18.sp)
@@ -269,12 +273,12 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
                         }
             Column(Modifier.weight(0.30f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                for(id in right) OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended)
+                for(id in right) OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
                 if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт",color=ink,fontSize=11.sp)
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("Вы"+(observation.tricks[0]?.let{" • взятки: $it"} ?: "")+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink,fontSize=13.sp)
+            Text("Вы"+(observation.tricks[0]?.let{" • взятки: $it"} ?: "")+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn || winner==0) Color(0xFFE8CE89) else ink,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
 
         }
@@ -300,9 +304,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
 @Composable
 private fun OpponentPanel(id:Int,name:String,o:PlayerObservation,count:Int,cards:List<Card>?,myTurn:Boolean,
                           legal:List<Card>,collecting:Boolean,actor:Int?,textMode:Boolean,ink:Color,
-                          bidLabel:(AuctionAction)->String,onCard:(Card)->Unit,recommended:Card?) {
+                          bidLabel:(AuctionAction)->String,onCard:(Card)->Unit,recommended:Card?,winner:Int?) {
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
-        Text(name+if(o.dealer==id)" • сдаёт" else "",color=if(!collecting && actor==id) Color(0xFFE8CE89) else ink,fontSize=14.sp)
+        Text(name+if(o.dealer==id)" • сдаёт" else "",color=if((!collecting && actor==id) || winner==id) Color(0xFFE8CE89) else ink,fontSize=14.sp)
         val status=if(o.phase==GamePhase.AUCTION || o.phase==GamePhase.DISCARD) o.auctionHistory.lastOrNull{it.first==id}?.let{bidLabel(it.second)}
             else if(o.declarer==id) "Играет" else o.defenseChoices[id]?.let{when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}}
         if(status!=null) Text(status,color=ink,fontSize=12.sp)
