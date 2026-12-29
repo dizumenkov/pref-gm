@@ -22,8 +22,11 @@ class LowTrickPlayTest {
         val deal = Dealer.deal(3,2)
         assertFailsWith<IllegalArgumentException> { LowTrickPlay.misere(deal,0,listOf(deal.talon.first(),deal.talon.first())) }
     }
-    @Test fun unapprovedPolicyRejected() {
-        assertFailsWith<IllegalArgumentException> { LowTrickPlay.raspass(Dealer.deal(3,2),RaspassLeadPolicy.FIRST_TWO_TALON_SUITS) }
+    @Test fun talonPolicyStartsWithFirstTalon() {
+        val deal=Dealer.deal(3,2,Random(4))
+        val play=LowTrickPlay.raspass(deal,RaspassLeadPolicy.FIRST_TWO_TALON_SUITS)
+        assertEquals(deal.talon.first(),play.currentTalon)
+        assertEquals(1,play.revealedTalon.size)
     }
     @Test fun wrongTurnRejected() {
         val s = LowTrickPlay.raspass(Dealer.deal(3,2),RaspassLeadPolicy.WINNER_LEADS)
