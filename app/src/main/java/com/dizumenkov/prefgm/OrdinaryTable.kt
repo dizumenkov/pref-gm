@@ -170,6 +170,13 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
                 GamePhase.DISCARD -> if(ordering) {
                     Text("Выберите две карты для сноса: ${discard.size}/2",color=ink)
+                    if(discard.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text("Снос:",color=ink,fontSize=12.sp)
+                        for(card in discard) {
+                            if(textMode) Text(cardLabel(card),color=ink,modifier=Modifier.clickable { selectCard(card) })
+                            else TrainingCard(card,true,{selectCard(card)},Modifier.size(48.dp,66.dp).border(2.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)))
+                        }
+                    }
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         if(!observation.misere) {
                             var expanded by remember { mutableStateOf(false) }
@@ -180,7 +187,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                                 }
                             }
                         }
-                        Button(enabled=discard.size==2,onClick={
+                        Button(colors=ButtonDefaults.buttonColors(disabledContainerColor=Color(0xFF426B59),disabledContentColor=Color(0xFFBBCBC2)),enabled=discard.size==2,onClick={
                             act(0,if(observation.misere) DealAction.OrderMisere(discard) else DealAction.Order(discard,requireNotNull(contract)))
                         }) { Text("Заказать") }
                     }
