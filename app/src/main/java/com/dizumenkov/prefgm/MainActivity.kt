@@ -115,7 +115,7 @@ fun PrefApp() {
                                     },stalingrad,misereOverbiddable)
                                 results=emptyList()
                                 round=1
-                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable)
+                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
                                 screen="game"
                             }) { Text("Начать партию") }
                             TextButton(onClick={back()}) { Text("Назад") }
@@ -128,7 +128,7 @@ fun PrefApp() {
                     if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
                         onCompleted={ result -> if(results.size<round) results=results+result },
                         onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
-                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable)
+                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad)
                             round++
                         } },
                         onBack={back()},onPool={returnScreen="game";screen="pulya"})
@@ -145,7 +145,7 @@ fun PrefApp() {
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
-                            Text("${index+1}. $label • "+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else "Соперник $id")+": $n"})
+                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) "Оба пас" else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else "Соперник $id")+": $n"})
                         }
                     }
                 }
