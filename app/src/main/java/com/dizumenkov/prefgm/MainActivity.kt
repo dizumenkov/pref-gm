@@ -33,7 +33,7 @@ fun PrefApp() {
             verticalArrangement = Arrangement.Center) {
             when (screen) {
                 "menu" -> {
-                    Text("Pref GM", style = MaterialTheme.typography.headlineLarge)
+                    Text(androidx.compose.ui.res.stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { screen = "game" }) { Text("Новая игра") }
                         Button(onClick = {}, enabled = false) { Text("Продолжить") }
