@@ -42,10 +42,10 @@ internal fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
-    var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
+    var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS)) }
     var undoState by remember { mutableStateOf<LowTrickPlay?>(null) }
     var hint by remember { mutableStateOf<RaspassHint?>(null) }
     var recommended by remember { mutableStateOf<Card?>(null) }
@@ -69,7 +69,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             lastCards = old.trick + PlayedCard(old.turn,card)
             history = history + listOf(lastCards)
             lastTrick = (old.trick.map { cardLabel(it.card) } + cardLabel(card)).joinToString("  ") +
-                " — взял: " + names[next.turn]
+                " — взял: " + names[requireNotNull(next.lastWinner)]
         }
         state = next
         if (next.complete) {
@@ -84,8 +84,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         hint = null; recommended=null;hintRequested=false
         state = previous
     }
-    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay) {
-        if (showStats) return@LaunchedEffect
+    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay,paused) {
+        if (showStats || paused) return@LaunchedEffect
         if (collecting) {
             if (trickDelay != null) {
                 delay(trickDelay)
@@ -101,7 +101,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             val publicHistory=history
             val hand=pending.hands.getValue(pending.turn)
             val card=withContext(Dispatchers.Default) {
-                Lookahead.choose(hand,pending.trick,publicHistory,pending.order,pending.turn,null,null,false,bot)
+                if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,pending.turn,null,null,false,bot,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
                     ?: RaspassBot.choose(hand,pending.trick,publicHistory,bot.difficulty)
             }
             if(state===pending && !collecting && !showStats) move(card)
@@ -119,10 +119,10 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         val publicHistory=history
         val suggestion=withContext(Dispatchers.Default) {
             val hand=pending.hands.getValue(0)
-            val card=Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,BotSettings("Советник",Difficulty.HARD,50,100))
+            val card=if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,BotSettings("Советник",Difficulty.HARD,50,100),knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
             if(card==null) RaspassAdvisor.advise(hand,pending.trick,publicHistory)
             else {
-                val lead=pending.trick.firstOrNull()?.card?.suit
+                val lead=pending.currentTalon?.suit ?: pending.trick.firstOrNull()?.card?.suit
                 val high=pending.trick.filter{it.card.suit==lead}.maxOfOrNull{it.card.rank.ordinal}
                 val reason=when {
                     pending.legalCards().size==1 -> HintReason.FORCED
@@ -189,7 +189,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     val gold=Color(0xFFE8CE89)
     fun nextRound() {
         dealer=Dealer.nextDealer(dealer,3);round++;lastTrick="";lastCards=emptyList();history=emptyList();undoState=null
-        state=LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)
+        state=LowTrickPlay.raspass(Dealer.deal(3,dealer),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS)
     }
     Column(Modifier.fillMaxSize().background(bg,RoundedCornerShape(12.dp)).padding(6.dp)) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -203,7 +203,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             @Composable fun Side(id:Int) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(names[id]+if(dealer==id)" • сдаёт" else "",color=if(!collecting && !state.complete && state.turn==id)gold else ink,fontSize=14.sp)
+                    Text(names[id]+if(dealer==id)" • сдаёт" else "",color=if((!collecting && !state.complete && state.turn==id) || (collecting && state.lastWinner==id))gold else ink,fontSize=14.sp)
                     if(textMode) Text("Карт: ${state.hands.getValue(id).size}",color=ink,fontSize=12.sp) else ClosedTableHand(state.hands.getValue(id).size)
                     Text("Взятки: ${state.tricks.getValue(id)}",color=ink,fontSize=12.sp)
                     Text("Гора: ${totals.getValue(id)}",color=ink,fontSize=12.sp)
@@ -212,7 +212,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Box(Modifier.weight(0.30f),contentAlignment=Alignment.Center) { Side(1) }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                 Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp)
-                if(collecting) Text("Взятку взял: ${names[state.turn]}",color=ink,fontSize=12.sp)
+                if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=12.sp)
+                if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=12.sp)}
                 val shown=if(collecting)lastCards else state.trick
                 if(!state.complete || collecting) Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     for(id in listOf(1,0,2)) Column(horizontalAlignment=Alignment.CenterHorizontally) {
