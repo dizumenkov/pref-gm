@@ -47,6 +47,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     var lastTrick by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<List<PlayedCard>>()) }
     var lastCards by remember { mutableStateOf(emptyList<PlayedCard>()) }
+    var showStats by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf(emptyList<Map<Int,Int>>()) }
     var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
     val names = listOf("Вы","Соперник 1","Соперник 2")
     fun move(card: Card) {
@@ -63,6 +65,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         }
         state = next
         if (next.complete) {
+            results = results + listOf(next.result().tricks.toMap())
             val delta = RaspassScoring.mountain(next.result().tricks,round,policy)
             totals = totals.mapValues { (id,value) -> value + delta.getValue(id) }
         }
@@ -73,7 +76,8 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         hint = null
         state = previous
     }
-    LaunchedEffect(state, collecting) {
+    LaunchedEffect(state, collecting, showStats) {
+        if (showStats) return@LaunchedEffect
         if (collecting) {
             if (trickDelay != null) {
                 delay(trickDelay)
@@ -84,7 +88,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         if (!state.complete && state.turn != 0) {
             val pending = state
             delay(if (undoState != null) maxOf(moveDelay, 2000L) else moveDelay)
-            if (state !== pending || collecting) return@LaunchedEffect
+            if (state !== pending || collecting || showStats) return@LaunchedEffect
             move(RaspassBot.choose(state.hands.getValue(state.turn), state.trick, history, difficulties[state.turn-1]))
         }
     }
@@ -108,6 +112,39 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             }) },
             confirmButton={ TextButton(onClick={hint=null}) { Text("Понятно") } })
     }
+    if (showStats) {
+        androidx.activity.compose.BackHandler { showStats=false }
+        Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Статистика распасов",style=MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick={showStats=false}) { Text("Назад к игре") }
+            }
+            Text("Завершено раздач: ${results.size}")
+            Row(Modifier.fillMaxWidth()) {
+                Text("Показатель",Modifier.weight(1.5f))
+                for(name in names) Text(name,Modifier.weight(1f))
+            }
+            val metrics = listOf(
+                "Взятки" to (0..2).map { id -> results.sumOf { it.getValue(id).toLong() }.toString() },
+                "Среднее" to (0..2).map { id -> if(results.isEmpty()) "—" else String.format(java.util.Locale.getDefault(),"%.2f",results.map { it.getValue(id) }.average()) },
+                "Без взяток" to (0..2).map { id -> results.count { it.getValue(id)==0 }.toString() },
+                "Гора" to (0..2).map { id -> totals.getValue(id).toString() }
+            )
+            for((label,values) in metrics) Row(Modifier.fillMaxWidth()) {
+                Text(label,Modifier.weight(1.5f))
+                for(value in values) Text(value,Modifier.weight(1f))
+            }
+            Text("История: № / цена / взятки (вы, соперник 1, соперник 2)")
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
+                items(results.size) { index ->
+                    val result=results[index]
+                    Text("${index+1} / ${policy.price(index+1)} / "+(0..2).joinToString(" / "){result.getValue(it).toString()})
+                }
+            }
+        }
+        return
+    }
     if (textMode) {
         Column(Modifier.fillMaxSize(), verticalArrangement=Arrangement.SpaceBetween) {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -121,7 +158,10 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text((0..2).joinToString("   ") { id -> "${names[id]}: ${state.tricks.getValue(id)} вз. / гора ${totals.getValue(id)}" })
             Text("Сдаёт: ${names[dealer]} • " + if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}")
             Text("Стол: " + (if(collecting) lastCards else state.trick).joinToString("   ") { "${names[it.playerId]}: ${cardLabel(it.card)}" })
-            Text("Последняя взятка: $lastTrick")
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Последняя взятка: $lastTrick",Modifier.weight(1f))
+                TextButton(onClick={showStats=true}) { Text("Статистика") }
+            }
             if(state.complete) {
                 Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" })
                 Button(enabled=!collecting,onClick={
@@ -185,6 +225,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}" + if(dealer==0) " • сдаёте" else "",color=white,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
+            TextButton(onClick={showStats=true}) { Text("Статистика",color=white) }
             if(state.complete) Button(enabled=!collecting,onClick={
                 dealer=Dealer.nextDealer(dealer,3)
                 round++
