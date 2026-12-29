@@ -2,7 +2,7 @@ package com.dizumenkov.prefgm
 
 import android.os.Bundle
 import com.dizumenkov.prefgm.model.*
-import com.dizumenkov.prefgm.engine.GameController
+import com.dizumenkov.prefgm.engine.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +50,8 @@ fun PrefApp() {
     var bot3 by rememberSaveable { mutableStateOf(1) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
     var controller by remember { mutableStateOf<GameController?>(null) }
+    var results by remember { mutableStateOf(emptyList<RoundResult>()) }
+    var round by remember { mutableIntStateOf(1) }
     fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "gameSetup" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
@@ -111,6 +113,8 @@ fun PrefApp() {
                                     listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
                                         BotSettings("Соперник ${index+1}",Difficulty.entries[difficulty])
                                     },stalingrad,misereOverbiddable)
+                                results=emptyList()
+                                round=1
                                 controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable)
                                 screen="game"
                             }) { Text("Начать партию") }
@@ -121,11 +125,28 @@ fun PrefApp() {
                 "game" -> {
                     val settings=gameSettings
                     val current=controller
-                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,
+                    if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,round,
+                        onCompleted={ result -> if(results.size<round) results=results+result },
+                        onNext={ if(current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
+                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable)
+                            round++
+                        } },
                         onBack={back()},onPool={returnScreen="game";screen="pulya"})
                     else {
                         Text("Партия не сохранена")
                         Button(onClick={back()}) { Text("К настройкам партии") }
+                    }
+                }
+                "pulya" -> {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("Результаты завершённых раздач",style=MaterialTheme.typography.titleLarge)
+                        TextButton(onClick={back()}) { Text("К столу") }
+                        Text("Завершено: ${results.size}. Начисление очков пока не подключено.")
+                        for((index,result) in results.withIndex()) {
+                            val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
+                            val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
+                            Text("${index+1}. $label • "+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else "Соперник $id")+": $n"})
+                        }
                     }
                 }
                 "raspassSetup" -> {
