@@ -9,6 +9,7 @@ sealed interface DealAction {
     data class Order(val discard: List<Card>, val contract: Contract): DealAction
     data class OrderMisere(val discard: List<Card>): DealAction
     data class Defend(val choice: DefenseChoice): DealAction
+    data class ChooseOpen(val open: Boolean): DealAction
     data class Play(val card: Card): DealAction
 }
 data class PlayerObservation(
@@ -35,9 +36,16 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     private var defense: DefenseState? = null
     private var conceded: DealResult? = null
     private var returnWhist = false
+    private var chooseOpen = false
+    private var openDefense = false
+    fun awaitingDefenseMode(): Boolean = chooseOpen
+    fun isOpenDefense(): Boolean = openDefense
+    private fun whister(): Int? = defense?.choices?.entries?.singleOrNull { it.value==DefenseChoice.WHIST }?.key
+    fun actingPlayer(): Int? = if(openDefense && phase==GamePhase.PLAYING && defense?.choices?.get(turn)==DefenseChoice.PASS) whister() else turn
+    fun openHands(): Map<Int,List<Card>> = if(openDefense) play?.hands.orEmpty().filterKeys { it != ordered?.playerId }.mapValues { it.value.toList() } else emptyMap()
     fun awaitingReturnWhist(): Boolean = returnWhist
     fun legalDefenseChoices(): List<DefenseChoice> {
-        if(phase != GamePhase.WHISTING) return emptyList()
+        if(phase != GamePhase.WHISTING || chooseOpen) return emptyList()
         val contract=requireNotNull(ordered).contract
         if(com.dizumenkov.prefgm.rules.DefensePolicy.mandatoryClosedWhist(contract,stalingrad)) return listOf(DefenseChoice.WHIST)
         val d=requireNotNull(defense)
@@ -52,7 +60,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     val turn: Int? get() = when(phase) {
         GamePhase.AUCTION -> auction.turn
         GamePhase.DISCARD -> selection?.playerId ?: miserePlayer
-        GamePhase.WHISTING -> if(returnWhist) defense?.defenders?.first() else defense?.turn
+        GamePhase.WHISTING -> if(chooseOpen) whister() else if(returnWhist) defense?.defenders?.first() else defense?.turn
         GamePhase.PLAYING -> play?.turn ?: low?.turn
         else -> null
     }
@@ -85,7 +93,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             deal.dealer, defense?.choices.orEmpty().toMap(), auction.misereHighest)
     }
     fun dispatch(player: Int, action: DealAction) {
-        require(player == turn)
+        require(player == actingPlayer())
         when(action) {
             is DealAction.Auction -> {
                 require(phase == GamePhase.AUCTION)
@@ -129,16 +137,23 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                         conceded=DealResult(hand.playerId,hand.contract,emptyMap(),next.choices,true)
                         phase=GamePhase.DEAL_COMPLETED
                     } else {
-                        play = PlayState.start(deal,requireNotNull(ordered),next)
-                        phase = GamePhase.PLAYING
+                        if(next.choices.values.count { it==DefenseChoice.WHIST }==1) chooseOpen=true
+                        else { play = PlayState.start(deal,requireNotNull(ordered),next); phase = GamePhase.PLAYING }
                     }
                 }
                 defense = next
             }
+            is DealAction.ChooseOpen -> {
+                require(phase==GamePhase.WHISTING && chooseOpen)
+                openDefense=action.open
+                chooseOpen=false
+                play=PlayState.start(deal,requireNotNull(ordered),requireNotNull(defense))
+                phase=GamePhase.PLAYING
+            }
             is DealAction.Play -> {
                 require(phase == GamePhase.PLAYING)
                 if (play != null) {
-                    play = play!!.play(player,action.card)
+                    play = play!!.play(requireNotNull(turn),action.card)
                     if (play!!.complete) phase = GamePhase.DEAL_COMPLETED
                 } else {
                     low = requireNotNull(low).play(player,action.card)
