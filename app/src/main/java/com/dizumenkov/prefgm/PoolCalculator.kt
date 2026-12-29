@@ -14,6 +14,8 @@ import com.dizumenkov.prefgm.scoring.Settlement
 
 @Composable
 internal fun PoolCalculator(onBack:()->Unit) {
+    var byDeal by remember { mutableStateOf(false) }
+    if(byDeal) { DealCalculator(onBack={byDeal=false}); return }
     var count by remember { mutableIntStateOf(3) }
     val values=remember { mutableStateListOf<String>().apply { repeat(24){add("0")} } }
     var result by remember { mutableStateOf<ScoreBoard?>(null) }
@@ -23,6 +25,7 @@ internal fun PoolCalculator(onBack:()->Unit) {
     fun name(i:Int)="Игрок ${i+1}"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Калькулятор пульки",style=MaterialTheme.typography.titleLarge)
+        TextButton(onClick={byDeal=true}) { Text("Ввод по раздачам") }
         Text("Введите окончательные записи пули, горы и вистов. Без автоматической помощи и правил отдельных разновидностей.")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             for(n in 3..4) FilterChip(selected=count==n,onClick={if(count!=n){count=n;reset()}},label={Text("$n игрока")})
