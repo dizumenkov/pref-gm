@@ -36,9 +36,9 @@ fun PrefApp() {
     var bot2 by remember { mutableStateOf(preferences.getInt("bot2",1).coerceIn(0,2)) }
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
-    var initial by rememberSaveable { mutableStateOf("1") }
-    var maximum by rememberSaveable { mutableStateOf("100") }
-    var progression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
+    var initial by rememberSaveable { mutableStateOf(preferences.getString("raspass_initial","1") ?: "1") }
+    var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
+    var progression by rememberSaveable { mutableStateOf(preferences.getString("raspass_progression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
     fun back() { screen = if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
@@ -96,7 +96,12 @@ fun PrefApp() {
                         Text("Цена по раздачам: " + (1..6).joinToString(" – ") { policy.price(it).toString() })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { screen = "raspass" }, enabled = valid) { Text("Начать тренировку") }
+                        Button(onClick = {
+                            preferences.edit().putString("raspass_initial",initial)
+                                .putString("raspass_maximum",maximum)
+                                .putString("raspass_progression",progression).apply()
+                            screen = "raspass"
+                        }, enabled = valid) { Text("Начать тренировку") }
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
