@@ -29,6 +29,7 @@ fun PrefApp() {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
+    var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,2)) }
     var screen by rememberSaveable { mutableStateOf("menu") }
     var returnScreen by rememberSaveable { mutableStateOf("menu") }
     var initial by rememberSaveable { mutableStateOf("1") }
@@ -82,7 +83,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L)[speed], listOf(400L,1000L,1800L)[speed]) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
@@ -91,6 +92,15 @@ fun PrefApp() {
                             FilterChip(selected = textMode == mode, onClick = {
                                 textMode = mode
                                 preferences.edit().putBoolean("text_mode", mode).apply()
+                            }, label = { Text(label) })
+                        }
+                    }
+                    Text("Скорость игры")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((index,label) in listOf("Быстрая","Обычная","Медленная").withIndex()) {
+                            FilterChip(selected = speed == index, onClick = {
+                                speed = index
+                                preferences.edit().putInt("speed", index).apply()
                             }, label = { Text(label) })
                         }
                     }
