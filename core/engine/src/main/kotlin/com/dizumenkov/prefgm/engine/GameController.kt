@@ -31,6 +31,8 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
     private var miserePlayer: Int? = null
+    private var misereDiscard:List<Card> = emptyList()
+    fun ownDiscard(player:Int):List<Card> = when(player) { ordered?.playerId -> ordered!!.discard.toList(); miserePlayer -> misereDiscard.toList(); else -> emptyList() }
     private var selection: TalonSelection? = null
     private var ordered: OrderedHand? = null
     private var defense: DefenseState? = null
@@ -127,6 +129,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             is DealAction.OrderMisere -> {
                 require(phase == GamePhase.DISCARD && player == miserePlayer)
                 low = LowTrickPlay.misere(deal, player, action.discard)
+                misereDiscard=action.discard.toList()
                 phase = GamePhase.PLAYING
             }
             is DealAction.Defend -> {
