@@ -9,7 +9,7 @@ enum class GamePhase { DEALING, AUCTION, TALON, DISCARD, CONTRACT, WHISTING, PLA
 data class BotSettings(val name: String, val difficulty: Difficulty, val riskLevel: Int = 50, val analysisDepth: Int = 50) {
     init { require(riskLevel in 0..100 && analysisDepth in 0..100) }
 }
-data class GameSettings(val variant: GameVariant, val playerCount: Int, val pulyaLimit: Int, val opponents: List<BotSettings>) {
+data class GameSettings(val variant: GameVariant, val playerCount: Int, val pulyaLimit: Int, val opponents: List<BotSettings>, val stalingrad: Boolean = false, val misereOverbiddable: Boolean = true) {
     init { require(playerCount in 3..4 && pulyaLimit > 0 && opponents.size == playerCount - 1) }
 }
 data class PlayerScore(val playerId: Int, val pulya: Int = 0, val mountain: Int = 0, val whists: Map<Int, Int> = emptyMap())
