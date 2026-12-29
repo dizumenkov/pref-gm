@@ -236,16 +236,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
                 TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,slots=handSlots,onCard={card->if(card in legal)move(card)})
             }
-            Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
-                if(collecting && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable { collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                    androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
-                        val path=androidx.compose.ui.graphics.Path().apply { moveTo(size.width*0.22f,size.height*0.12f);lineTo(size.width*0.88f,size.height*0.5f);lineTo(size.width*0.22f,size.height*0.88f);close() }
-                        drawPath(path,gold)
-                        drawPath(path,gold,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
-                    }
-                    Text("Продолжить",color=gold,fontSize=9.sp,maxLines=1)
-                }
-            }
+            ContinueSlot(collecting && (showContinue || trickDelay==null)) { collecting=false }
         }
     }
 }
