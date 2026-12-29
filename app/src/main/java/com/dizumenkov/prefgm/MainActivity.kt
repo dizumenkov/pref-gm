@@ -80,6 +80,7 @@ fun PrefApp() {
     var gameRaspassMax by rememberSaveable { mutableStateOf(100) }
     var gameRaspassProgression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
     var experimentalClosure by rememberSaveable { mutableStateOf(false) }
+    var finishAtLimit by rememberSaveable { mutableStateOf(false) }
     var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
     fun partyName(id:Int)=gameSettings?.let{seatNames(it.opponents).getOrNull(id)} ?: opponentName(id)
@@ -87,6 +88,7 @@ fun PrefApp() {
     val tableState=remember(controller) { controller?.let{OrdinaryTableState(it)} }
     var confirmExit by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf(emptyList<RoundResult>()) }
+    var accumulatedBoard by remember { mutableStateOf<ScoreBoard?>(null) }
     var round by remember { mutableIntStateOf(1) }
     var confirmFinish by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
@@ -114,7 +116,8 @@ fun PrefApp() {
                             savedParty?.let { saved ->
                                 gameSettings=saved.settings;scorePolicy=saved.policy;results=saved.results;round=results.size+1
                                 val board=SessionScoring.preview(saved.settings,results,scorePolicy)
-                                finished=scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,saved.settings.pulyaLimit)
+                                accumulatedBoard=board
+                                finished=SessionScoring.isFinished(saved.settings,board,scorePolicy)
                                 controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad)
                                 screen=if(finished)"settlement" else "game"
                                 if(finished)clearCheckpoint()
@@ -148,7 +151,7 @@ fun PrefApp() {
                                         for(n in 3..4) FilterChip(selected=playerCount==n,onClick={playerCount=n},label={Text(n.toString())})
                                     }
                                 }
-                                SetupOption("Размер пули","Целевое число очков в пуле каждого игрока. Автоматическое завершение по этому пределу действует при включённом закрытии пули.") {
+                                SetupOption("Размер пули","Целевое число очков в пуле каждого игрока. Автоматическое завершение можно включить отдельно от помощи.") {
                                     OutlinedTextField(poolLimit,{poolLimit=it},Modifier.fillMaxWidth(),singleLine=true,isError=poolLimit.toIntOrNull()?.let{it<=0} ?: true)
                                 }
                             }
@@ -157,7 +160,8 @@ fun PrefApp() {
                                 SetupOption("Перебиваемый мизер","Если включено, мизер можно перебить контрактом на девять или десять взяток. Если выключено, мизер не перебивается.") { Switch(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it}) }
                             }
                             SetupSection("Подсчёт очков") {
-                                SetupOption("Закрытие пули и помощь (экспериментально)","Излишек пули передаётся игроку с наименьшей незакрытой пулей, за очко помощи начисляется 10 вистов. При заполнении всех пуль партия завершается. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure,onCheckedChange={experimentalClosure=it}) }
+                                SetupOption("Закрытие пули и помощь (экспериментально)","Излишек пули передаётся игроку с наименьшей незакрытой пулей, за очко помощи начисляется 10 вистов. Автоматическое завершение включается отдельной настройкой. Правила расчёта пока предварительные.") { Switch(checked=experimentalClosure,onCheckedChange={experimentalClosure=it}) }
+                                SetupOption("Завершать при заполнении пуль","Если включено, партия заканчивается, когда каждый игрок достиг размера пули, независимо от помощи. Иначе завершить партию можно вручную.") { Switch(checked=finishAtLimit,onCheckedChange={finishAtLimit=it}) }
                                 SetupOption("Ответственность виста","Ответственный вист: полный штраф за недобор обязательных взяток. Полуответственный: уменьшенный штраф согласно текущему предварительному расчёту.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(WhistResponsibility.FULL to "Ответственный",WhistResponsibility.HALF to "Полуответственный"))
@@ -208,9 +212,10 @@ fun PrefApp() {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable)
-                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure)
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit)
                                 finished=false
                                 results=emptyList()
+                                accumulatedBoard=ScoreBoard((0 until playerCount).map{PlayerScore(it)})
                                 round=1
                                 controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad)
                                 screen="game"
@@ -229,6 +234,8 @@ fun PrefApp() {
                     else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
                         onCompleted={ result -> if(results.size<round) {
                             results=results+result
+                            val consecutive=results.asReversed().takeWhile{it is RoundResult.Raspass}.size
+                            accumulatedBoard=accumulatedBoard?.let{SessionScoring.append(settings,it,result,consecutive,scorePolicy)} ?: SessionScoring.preview(settings,results,scorePolicy)
                             val checkpoint=PartySave(settings,scorePolicy,results,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount))
                             if(preferences.edit().putString("party_checkpoint_backup",preferences.getString("party_checkpoint",null)).putString("party_checkpoint",checkpoint.encode()).commit()) savedParty=checkpoint else saveError=true
                         } },
@@ -252,7 +259,7 @@ fun PrefApp() {
                         Text("Результаты завершённых раздач",style=MaterialTheme.typography.titleLarge)
                         TextButton(onClick={back()}) { Text("К столу") }
                         Text("Завершено: ${results.size}")
-                        val board=gameSettings?.let { SessionScoring.preview(it,results,scorePolicy) }
+                        val board=accumulatedBoard
                         if(board==null) Text("Расчёт этой разновидности ещё не подключён.")
                         else {
                             Text(if(scorePolicy.experimentalClosure) "Предварительный расчёт — экспериментальная помощь" else "Предварительный расчёт — без закрытия пули")
@@ -286,7 +293,7 @@ fun PrefApp() {
                     }
                 }
                 "settlement" -> {
-                    val board=gameSettings?.let { SessionScoring.preview(it,results,scorePolicy) }
+                    val board=accumulatedBoard
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Итоги партии",style=MaterialTheme.typography.titleLarge)
                         Text("Завершено раздач: ${results.size}")
