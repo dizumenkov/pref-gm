@@ -25,21 +25,22 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit) {
-    var viewingTalon by remember(controller) { mutableStateOf(controller.phase==GamePhase.DISCARD) }
-    var collecting by remember(controller) { mutableStateOf(false) }
-    var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
-    var hint by remember(controller) { mutableStateOf<String?>(null) }
-    var hintRequested by remember(controller) { mutableStateOf(false) }
-    var revision by remember(controller) { mutableIntStateOf(0) }
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState) {
+    var viewingTalon by tableState.viewingTalon
+    var collecting by tableState.collecting
+    var lastCards by tableState.lastCards
+    var hint by tableState.hint
+    var hintRequested by tableState.hintRequested
+    var revision by tableState.revision
+    var discard by tableState.discard
+    var contract by tableState.contract
+    var recommended by tableState.recommended
     val observation=remember(controller,revision) { controller.observe(0) }
-    var discard by remember(controller,revision) { mutableStateOf(emptyList<Card>()) }
-    var contract by remember(controller,revision) { mutableStateOf(observation.minimumContract) }
     fun act(id:Int,action:DealAction) {
         val before=controller.observe(0)
         controller.dispatch(id,action)
         if(before.phase==GamePhase.AUCTION && controller.phase==GamePhase.DISCARD) viewingTalon=true
-        hint=null;hintRequested=false
+        hint=null;hintRequested=false;recommended=null;discard=emptyList();contract=controller.observe(0).minimumContract
         if(action is DealAction.Play && before.trick.size==2) {
             lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(requireNotNull(before.turn),action.card)
             collecting=true
@@ -68,7 +69,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 DealAction.Auction(if(bid!=null) AuctionAction.Bid(bid) else AuctionAction.Pass)
             }
             GamePhase.DISCARD -> {
-                val order=ContractBot.order(o.hand,o.minimumContract,o.misere,bot)
+                val order=withContext(Dispatchers.Default) { ContractBot.order(o.hand,o.minimumContract,o.misere,bot) }
                 if(o.misere) DealAction.OrderMisere(order.discard) else DealAction.Order(order.discard,requireNotNull(order.contract))
             }
             GamePhase.WHISTING -> if(controller.awaitingDefenseMode()) DealAction.ChooseOpen(true) else DealAction.Defend(if(DefenseChoice.PASS in controller.legalDefenseChoices() && o.hand.count { it.rank==Rank.ACE || it.rank==Rank.KING }<2) DefenseChoice.PASS else DefenseChoice.WHIST)
@@ -113,6 +114,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val defense=controller.legalDefenseChoices()
         val choosingMode=controller.awaitingDefenseMode()
         val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
+        var suggestedCard:Card?=null
         val advice=withContext(Dispatchers.Default) {
             when(o.phase) {
                 GamePhase.AUCTION -> {
@@ -142,12 +144,13 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     val contract=if(o.misere)null else o.contract
                     val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile)
                     val card=simulated ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
+                    suggestedCard=card
                     "Ход: "+cardLabel(card)+". "+if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
                 }
                 else -> null
             }
         }
-        hint=advice;hintRequested=false
+        hint=advice;recommended=suggestedCard;hintRequested=false
     }
     hint?.let { advice ->
         AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендация ИИ")},
@@ -157,12 +160,12 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     Column(Modifier.fillMaxSize().background(background,RoundedCornerShape(12.dp)).padding(6.dp),
         verticalArrangement=Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("$variant • Раздача $round • Пуля ${settings.pulyaLimit}",color=ink,fontSize=14.sp)
-            Spacer(Modifier.weight(1f))
+            Text("$variant • №$round • Пуля ${settings.pulyaLimit}",Modifier.weight(1f),color=ink,fontSize=12.sp,maxLines=2)
+            // Header gives remaining width to controls.
             if(controller.canUndo(0) && !collecting) TextButton(onClick={
-                controller.undo(0);hint=null;revision++
-            }) { Text("Отмена хода",color=ink) }
-            if(useHints && myTurn && observation.phase in listOf(GamePhase.AUCTION,GamePhase.DISCARD,GamePhase.WHISTING,GamePhase.PLAYING)) TextButton(onClick={hintRequested=true},enabled=!hintRequested && hint==null) { Text("Подсказка",color=ink) }
+                controller.undo(0);hint=null;recommended=null;hintRequested=false;revision++
+            }) { Text("Отмена",color=ink) }
+            if(useHints && myTurn && observation.phase in listOf(GamePhase.AUCTION,GamePhase.DISCARD,GamePhase.WHISTING,GamePhase.PLAYING)) TextButton(onClick={hintRequested=true},enabled=!hintRequested && hint==null) { Text(if(hintRequested)"Анализ…" else "Совет",color=ink) }
             TableSpeed(speed,onSpeedChange,ink)
             TextButton(onClick=onPool){Text("Пулька",color=ink)}
             TextButton(onClick=onBack){Text("Выход",color=ink)}
@@ -191,7 +194,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 }
             }
-            Text(if(collecting) "Сбор взятки" else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
+            Text(if(collecting) "Взятку взял: "+(controller.publicTrickHistory().lastOrNull()?.let{t->names[com.dizumenkov.prefgm.rules.TrickRules.winner(t,observation.contract?.strain?.trump)]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
             if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=11.sp)
 
             if(viewingTalon) {
@@ -274,7 +277,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(66.dp),contentAlignment=Alignment.Center) {
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
-        else TableHand(if(ordering)hand-discard.toSet() else hand,if(ordering)hand-discard.toSet() else activeCards,emptyList(),textMode,ink,normalFace=observation.phase==GamePhase.AUCTION,onCard=::selectCard)
+        else TableHand(if(ordering)hand-discard.toSet() else hand,if(ordering)hand-discard.toSet() else activeCards,listOfNotNull(recommended),textMode,ink,normalFace=true,onCard=::selectCard)
         }
         Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
                 if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { if(viewingTalon) viewingTalon=false else collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
