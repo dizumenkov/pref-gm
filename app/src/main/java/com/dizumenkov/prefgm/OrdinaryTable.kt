@@ -108,7 +108,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             for(id in 1 until settings.playerCount) {
                 val sittingOut=settings.playerCount==4 && observation.dealer==id
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=ink,fontSize=13.sp)
+                    Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=if(!collecting && controller.actingPlayer()==id) Color(0xFFE8CE89) else ink,fontSize=13.sp)
                     observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
                     observation.defenseChoices[id]?.let { Text(when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"},color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
@@ -136,7 +136,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 repeat(2) { Box(Modifier.size(26.dp,32.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
             }
             } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
-                Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
+                if(textMode) Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
+                else Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("Прикуп",color=ink,fontSize=12.sp)
+                    for(card in talon) TrainingCard(card,true,null,Modifier.size(32.dp,44.dp))
+                }
             }
             Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
             if(collecting && (showContinue || trickDelay==null)) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
@@ -199,7 +203,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=12.sp)
         }
-        Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=ink)
+        Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink)
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
