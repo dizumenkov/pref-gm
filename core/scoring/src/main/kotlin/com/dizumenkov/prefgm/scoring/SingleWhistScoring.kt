@@ -26,6 +26,13 @@ object SingleWhistScoring {
         return TwoWhistDelta(SochiScoring.ordinary(contract,taken),
             mapOf(whister to DefenderDelta(total-passive,penalty), passer to DefenderDelta(passive,0)))
     }
+    fun playedWithIndividualCompensation(contract:Contract,declarer:Int,whister:Int,tricks:Map<Int,Int>,
+        responsibility:WhistResponsibility,distribution:WhistDistribution,compensationPerUndertrick:Int):TwoWhistDelta {
+        val base=played(contract,declarer,whister,tricks,responsibility,distribution,0)
+        val under=(contract.tricks-tricks.getValue(declarer)).coerceAtLeast(0)
+        val compensation=Math.multiplyExact(under,compensationPerUndertrick)
+        return base.copy(defenders=base.defenders.mapValues{(_,delta)->delta.copy(whists=Math.addExact(delta.whists,compensation))})
+    }
     fun bothPass(contract: Contract, defenders: List<Int>): TwoWhistDelta {
         require(defenders.size == 2 && defenders.distinct().size == 2)
         return TwoWhistDelta(DeclarerDelta(pulya=SochiScoring.tariff(contract).value),
