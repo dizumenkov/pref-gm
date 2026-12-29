@@ -11,7 +11,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
         fun map(values:Map<Int,*>):JSONObject=JSONObject().apply { values.forEach { (k,v)->put(k.toString(),v.toString()) } }
         return JSONObject().apply {
             put("version",1);put("variant",settings.variant.name);put("count",settings.playerCount);put("limit",settings.pulyaLimit)
-            put("stalingrad",settings.stalingrad);put("misere",settings.misereOverbiddable);put("dealer",nextDealer)
+            put("stalingrad",settings.stalingrad);put("misere",settings.misereOverbiddable);put("dealer",nextDealer);put("raspassTalon",settings.raspassTalon)
             put("bots",JSONArray().apply { settings.opponents.forEach { b->put(JSONObject().put("name",b.name).put("difficulty",b.difficulty.name).put("risk",b.riskLevel).put("depth",b.analysisDepth)) } })
             put("responsibility",policy.responsibility.name);put("distribution",policy.distribution.name)
             put("initial",policy.raspass.initial);put("maximum",policy.raspass.maximum);put("progression",policy.raspass.progression.name);put("closure",policy.experimentalClosure);put("finishAtLimit",policy.finishAtLimit);put("rulesRevision",policy.rulesRevision)
@@ -31,7 +31,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
             val j=JSONObject(requireNotNull(raw));require(j.getInt("version")==1)
             val bots=j.getJSONArray("bots")
             val settings=GameSettings(GameVariant.valueOf(j.getString("variant")),j.getInt("count"),j.getInt("limit"),
-                (0 until bots.length()).map { i-> val b=bots.getJSONObject(i);BotSettings(b.getString("name"),Difficulty.valueOf(b.getString("difficulty")),b.getInt("risk"),b.getInt("depth")) },j.getBoolean("stalingrad"),j.getBoolean("misere"))
+                (0 until bots.length()).map { i-> val b=bots.getJSONObject(i);BotSettings(b.getString("name"),Difficulty.valueOf(b.getString("difficulty")),b.getInt("risk"),b.getInt("depth")) },j.getBoolean("stalingrad"),j.getBoolean("misere"),j.optBoolean("raspassTalon",false))
             val policy=SessionScorePolicy(WhistResponsibility.valueOf(j.getString("responsibility")),WhistDistribution.valueOf(j.getString("distribution")),RaspassPolicy(j.getInt("initial"),RaspassProgression.valueOf(j.getString("progression")),j.getInt("maximum")),j.getBoolean("closure"),j.optBoolean("finishAtLimit",j.getBoolean("closure")),j.optInt("rulesRevision",1))
             val array=j.getJSONArray("results")
             val results=(0 until array.length()).map { i->
