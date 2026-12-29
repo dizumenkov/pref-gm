@@ -3,7 +3,6 @@ package com.dizumenkov.prefgm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,7 +114,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val sittingOut=settings.playerCount==4 && observation.dealer==id
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(names[id]+if(observation.dealer==id)" • сдаёт" else "",color=if(!collecting && controller.actingPlayer()==id) Color(0xFFE8CE89) else ink,fontSize=13.sp)
-                    observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
+                    if(observation.phase==GamePhase.AUCTION || observation.phase==GamePhase.DISCARD) observation.auctionHistory.lastOrNull { it.first==id }?.let { Text(bidLabel(it.second),color=ink,fontSize=12.sp) }
                     observation.defenseChoices[id]?.let { Text(when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"},color=ink,fontSize=12.sp) }
                     if(sittingOut) Text("Не играет",color=ink,fontSize=12.sp)
                     else if(id in openHands) {
@@ -134,14 +133,14 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Top) {
+        Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             if(observation.phase==GamePhase.AUCTION) {
             Text("Прикуп",color=ink,fontSize=12.sp)
             if(textMode) Text("2 закрытые карты",color=ink)
             else Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 repeat(2) { Box(Modifier.size(26.dp,32.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
             }
-            } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
+            } else if(talon.isNotEmpty() && viewingTalon) {
                 if(textMode) Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
                 else Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("Прикуп",color=ink,fontSize=12.sp)
@@ -205,7 +204,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         for(played in if(collecting) lastCards else observation.trick) Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             Text(names[played.playerId],color=ink,fontSize=11.sp)
-                            if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(38.dp,52.dp))
+                            if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(48.dp,66.dp))
                         }
                     }
                 }
