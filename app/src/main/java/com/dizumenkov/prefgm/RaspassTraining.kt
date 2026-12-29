@@ -188,8 +188,15 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
                 }
             }
             }
-            Box(Modifier.width(52.dp).height(66.dp),contentAlignment=Alignment.Center) {
-                if(collecting && (showContinue || trickDelay==null)) FilledIconButton(onClick={collecting=false},colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("▶",fontSize=22.sp,modifier=Modifier.semantics { contentDescription="Продолжить" }) }
+            Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
+                if(collecting && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
+                        val path=androidx.compose.ui.graphics.Path().apply { moveTo(size.width*0.22f,size.height*0.12f);lineTo(size.width*0.88f,size.height*0.5f);lineTo(size.width*0.22f,size.height*0.88f);close() }
+                        drawPath(path,Color(0xFFE8CE89))
+                        drawPath(path,Color(0xFFE8CE89),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                    Text("Продолжить",color=Color(0xFFE8CE89),fontSize=9.sp,maxLines=1)
+                }
             }
             }
         }
@@ -261,8 +268,15 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             Text("Запись в гору: " + RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString("   ") { "${names[it.key]} +${it.value}" },color=white)
         }
         }
-        Box(Modifier.width(52.dp).height(66.dp),contentAlignment=Alignment.Center) {
-                if(collecting && (showContinue || trickDelay==null)) FilledIconButton(onClick={collecting=false},colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("▶",fontSize=22.sp,modifier=Modifier.semantics { contentDescription="Продолжить" }) }
+        Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
+                if(collecting && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
+                        val path=androidx.compose.ui.graphics.Path().apply { moveTo(size.width*0.22f,size.height*0.12f);lineTo(size.width*0.88f,size.height*0.5f);lineTo(size.width*0.22f,size.height*0.88f);close() }
+                        drawPath(path,Color(0xFFE8CE89))
+                        drawPath(path,Color(0xFFE8CE89),style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                    Text("Продолжить",color=Color(0xFFE8CE89),fontSize=9.sp,maxLines=1)
+                }
             }
         }
     }
