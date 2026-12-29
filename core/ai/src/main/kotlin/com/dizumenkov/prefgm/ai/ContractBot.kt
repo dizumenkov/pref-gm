@@ -11,13 +11,41 @@ object ContractBot {
             val ranks=cards.map{it.rank}
             (if(Rank.ACE in ranks)1.0 else 0.0)+(if(Rank.KING in ranks)if(cards.size>=2)0.65 else 0.25 else 0.0)+(if(Rank.QUEEN in ranks && cards.size>=3)0.3 else 0.0)
         }
-        val trumps=hand.count { it.suit==strain.trump }
-        return honors+trumps*0.55+(trumps-3).coerceAtLeast(0)*0.35
+        val trumpCards=hand.filter{it.suit==strain.trump}
+        val trumps=trumpCards.size
+        val trumpHonors=trumpCards.sumOf{when(it.rank){Rank.ACE->1.0;Rank.KING->if(trumps>=2)0.65 else 0.25;Rank.QUEEN->if(trumps>=3)0.3 else 0.0;else->0.0}}
+        val trumpStrength=trumps*0.60+(trumps-3).coerceAtLeast(0)*0.32+trumpHonors*0.25
+        return (honors-trumpHonors+trumpStrength).coerceIn(0.0,10.0)
     }
     fun bid(hand:List<Card>, contracts:List<Contract>, difficulty:Difficulty,risk:Int=50):Contract? {
         val margin=when(difficulty){Difficulty.EASY->1.0;Difficulty.MEDIUM->0.5;Difficulty.HARD->0.2}
         return contracts.filter { strength(hand,it.strain)>=it.tricks-margin-(risk-50)/100.0 }.minOrNull()
     }
+    data class AuctionAdvice(val contract:Contract?=null,val misere:Boolean=false)
+    fun auction(hand:List<Card>, contracts:List<Contract>, misereAllowed:Boolean, settings:BotSettings, random:Random=Random.Default):AuctionAdvice {
+        if(settings.difficulty==Difficulty.EASY || settings.analysisDepth==0)
+            return AuctionAdvice(bid(hand,contracts,settings.difficulty,settings.riskLevel))
+        val unknown=Suit.entries.flatMap{s->Rank.entries.map{Card(s,it)}}.filter{it !in hand}
+        val trials=4+settings.analysisDepth/10
+        val strains=contracts.map{it.strain}.distinct()
+        val estimates=strains.associateWith{mutableListOf<Double>()}
+        var safeMisere=0
+        repeat(trials) {
+            val twelve=hand+unknown.shuffled(random).take(2)
+            val remainingHands=twelve.indices.flatMap{i->(i+1 until twelve.size).map{j->twelve.filterIndexed{k,_->k!=i && k!=j}}}
+            for(strain in strains) estimates.getValue(strain).add(remainingHands.maxOf{strength(it,strain)})
+            if(misereAllowed && remainingHands.minOf{misereDanger(it)}<=2.0)safeMisere++
+        }
+        val threshold=0.72-(settings.riskLevel-50)*0.004
+        val selected=contracts.filter{c->estimates.getValue(c.strain).count{it>=c.tricks}.toDouble()/trials>=threshold}.minOrNull()
+        val misere=misereAllowed && safeMisere.toDouble()/trials>=maxOf(0.8,threshold) && (selected==null || selected.tricks<=7)
+        return if(misere)AuctionAdvice(misere=true) else AuctionAdvice(selected)
+    }
+    private fun misereDanger(cards:List<Card>):Double=Suit.entries.sumOf { suit ->
+        val ranks=cards.filter{it.suit==suit}.map{it.rank.ordinal}.sorted()
+        ranks.mapIndexed{i,v->(v-i).coerceAtLeast(0).toDouble()}.sum()
+    }
+    fun defenseStrength(hand:List<Card>,contract:Contract):Double = strength(hand,contract.strain)
     fun discard(hand:List<Card>, contract:Contract?, misere:Boolean):List<Card> =
         hand.sortedBy { c ->
             if(misere) -c.rank.ordinal.toDouble()
@@ -29,11 +57,7 @@ object ContractBot {
         if(settings.difficulty==Difficulty.EASY) return Order(minimum,discard(hand,minimum,misere))
         val pairs=hand.indices.flatMap{i->(i+1 until hand.size).map{j->listOf(hand[i],hand[j])}}
         if(misere) {
-            fun danger(cards:List<Card>):Double=Suit.entries.sumOf { suit ->
-                val ranks=cards.filter{it.suit==suit}.map{it.rank.ordinal}.sorted()
-                ranks.mapIndexed{i,v->(v-i).coerceAtLeast(0).toDouble()}.sum()
-            }
-            return Order(null,pairs.minBy{danger(hand-it.toSet())})
+            return Order(null,pairs.minBy{misereDanger(hand-it.toSet())})
         }
         val base=requireNotNull(minimum)
         val contracts=Contract.all().filter{it>=base}
