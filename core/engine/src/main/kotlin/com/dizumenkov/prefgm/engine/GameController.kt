@@ -95,7 +95,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             miserePlayer == player -> deal.hands.getValue(player) + deal.talon
             else -> deal.hands[player].orEmpty()
         }
-        return PlayerObservation(phase, player, turn, hand.toList(), ordered?.contract ?: auction.highest,
+        return PlayerObservation(phase, player, turn, hand.toList(), if(low!=null) null else ordered?.contract ?: auction.highest,
             ordered?.playerId ?: selection?.playerId ?: miserePlayer, (play?.trick ?: low?.trick).orEmpty().toList(),
             (play?.tricks ?: low?.tricks).orEmpty().toMap(), history.toList(),
             if (phase == GamePhase.AUCTION && turn == player) auction.legalActions() else emptyList(),
