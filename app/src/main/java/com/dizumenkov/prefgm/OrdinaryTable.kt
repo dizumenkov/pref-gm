@@ -150,9 +150,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
             }
             Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
-            if(collecting && (showContinue || trickDelay==null)) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
+
             if(viewingTalon) {
-                if(showContinue || trickDelay==null) TextButton(onClick={viewingTalon=false}) { Text("Продолжить",color=ink) }
+                // Continue is placed in the lower control row.
             } else when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
@@ -219,7 +219,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             if(observation.tricks.isNotEmpty()) Text(observation.tricks.entries.joinToString(" • "){names[it.key]+": "+it.value},color=ink,fontSize=12.sp)
         }
-        Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink)
+            Spacer(Modifier.weight(1f))
+            if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Button(onClick={if(viewingTalon) viewingTalon=false else collecting=false},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE8CE89),contentColor=Color(0xFF174D38))) { Text("Продолжить") }
+        }
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
