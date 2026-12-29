@@ -137,9 +137,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             } else if(talon.isNotEmpty() && observation.phase==GamePhase.DISCARD) {
                 if(textMode) Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
-                else Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                else Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("Прикуп",color=ink,fontSize=12.sp)
-                    for(card in talon) TrainingCard(card,true,null,Modifier.size(32.dp,44.dp))
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        for(card in talon) TrainingCard(card,true,null,Modifier.size(48.dp,66.dp))
+                    }
                 }
             }
             Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
