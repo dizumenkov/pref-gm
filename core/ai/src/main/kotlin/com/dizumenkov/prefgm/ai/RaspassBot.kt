@@ -24,10 +24,12 @@ object RaspassBot {
             val higher = unknown.count { it.ordinal > c.rank.ordinal }
             val lower = unknown.size - higher
             val voidCount = voids.count { it.second == c.suit }
-            return (lower + 1.0) / (higher + lower + 1.0) + voidCount * 0.15
+            return (lower + 1.0) / (higher + lower + 1.0) + voidCount * 0.15 + c.rank.ordinal * 0.015
         }
         if (lead != null && losing.isNotEmpty()) return losing.maxBy { danger(it) }
         if (lead != null && trick.size == 2) return legal.maxBy { danger(it) }
+        // When leading, favor a low card from a suit with outstanding higher cards.
+        // A known void makes leading that suit less attractive.
         return legal.minBy { danger(it) }
     }
 }
