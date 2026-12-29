@@ -138,7 +138,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
             }
             Text(if(collecting) "Сбор взятки" else (if(controller.isOpenDefense()) "Открытый вист • " else "")+"Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink)
-            if(collecting && showContinue) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
+            if(collecting && (showContinue || trickDelay==null)) TextButton(onClick={collecting=false}) { Text("Продолжить",color=ink) }
             when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
@@ -203,7 +203,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
             for((index,card) in hand.withIndex()) {
                 if(index>0 && hand[index-1].suit!=card.suit) Spacer(Modifier.width(4.dp))
-                val enabled=ordering || (myTurn && card in observation.legalCards)
+                val enabled=ordering || (myTurn && card in activeCards)
                 val selected=card in discard
                 val modifier=Modifier.size(48.dp,66.dp).then(if(selected) Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else Modifier)
                 if(textMode) Text((if(selected)"✓ " else "")+cardLabel(card),color=ink,modifier=Modifier.clickable(enabled=enabled){selectCard(card)}.padding(6.dp))
