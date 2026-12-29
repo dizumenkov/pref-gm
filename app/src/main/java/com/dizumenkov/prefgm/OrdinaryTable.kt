@@ -112,7 +112,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             TextButton(onClick=onBack){Text("Выход",color=ink)}
         }
         val opponents=(1 until settings.playerCount).filterNot { settings.playerCount==4 && observation.dealer==it }
-        val sideOrder=opponents.sortedByDescending { it in openHands }
+        val sideOrder=if(opponents.size==3) opponents.sortedByDescending { it in openHands } else opponents
         val left=sideOrder.filterIndexed { index,_->index%2==0 }
         val right=sideOrder.filterIndexed { index,_->index%2==1 }
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -212,14 +212,14 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink)
+            Text("Вы"+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn) Color(0xFFE8CE89) else ink,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
 
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(66.dp),contentAlignment=Alignment.Center) {
         if(hand.isEmpty()) Text(if(settings.playerCount==4 && observation.dealer==0) "Вы сдающий, в этой раздаче не играете" else "Карты разыграны",color=ink)
-        else TableHand(hand,if(ordering)hand else activeCards,discard,textMode,ink,onCard=::selectCard)
+        else TableHand(hand,if(ordering)hand else activeCards,discard,textMode,ink,normalFace=observation.phase==GamePhase.AUCTION,onCard=::selectCard)
         }
         Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
                 if((collecting || viewingTalon) && (showContinue || trickDelay==null)) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,Color(0xFFE8CE89),RoundedCornerShape(9.dp)).clickable { if(viewingTalon) viewingTalon=false else collecting=false }.semantics { contentDescription="Продолжить" },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
