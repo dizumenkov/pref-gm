@@ -13,72 +13,107 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.dizumenkov.prefgm.model.ScoreBoard
 
+/** Traditional rectangular score sheet: outer whists, mountain, pool, central seat labels. */
 @Composable
 internal fun ClassicPool(board: ScoreBoard) {
     val ink=MaterialTheme.colorScheme.onSurface
     val paper=MaterialTheme.colorScheme.surface
     Canvas(Modifier.fillMaxWidth().height(260.dp)) {
-        val n=board.players.size
-        val margin=12.dp.toPx()
+        val players=board.players.sortedBy { it.playerId }
+        val n=players.size
+        val margin=10.dp.toPx()
         val w=size.width-2*margin
         val h=size.height-2*margin
-        if(w<=0 || h<=0 || n !in 3..4) return@Canvas
-        val x=margin
-        val y=margin
+        if(n !in 3..4 || w<=0f || h<=0f) return@Canvas
+        fun at(x:Float,y:Float)=Offset(margin+w*x,margin+h*y)
+        fun line(x1:Float,y1:Float,x2:Float,y2:Float) {
+            drawLine(ink,at(x1,y1),at(x2,y2),1.dp.toPx())
+        }
         val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color=ink.toArgb()
             textAlign=android.graphics.Paint.Align.CENTER
         }
-        fun line(x1:Float,y1:Float,x2:Float,y2:Float) {
-            drawLine(ink,Offset(x1,y1),Offset(x2,y2),1.dp.toPx())
-        }
-        fun label(value:String,cx:Float,cy:Float,maxWidth:Float,bold:Boolean=false,maxHeight:Float=Float.MAX_VALUE) {
+        fun label(value:String,x:Float,y:Float,width:Float,height:Float,bold:Boolean=false) {
             paint.typeface=if(bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-            paint.textSize=minOf(12.dp.toPx(),maxHeight*.8f)
+            paint.textSize=minOf(12.dp.toPx(),h*height*.75f)
             val measured=paint.measureText(value)
-            if(measured>maxWidth && measured>0f) paint.textSize*=maxWidth/measured
-            drawContext.canvas.nativeCanvas.drawText(value,cx,cy-(paint.ascent()+paint.descent())/2,paint)
+            val available=w*width-4.dp.toPx()
+            if(measured>0f) paint.textSize*=minOf(1f,available.coerceAtLeast(1f)/measured)
+            val point=at(x,y)
+            drawContext.canvas.nativeCanvas.drawText(value,point.x,point.y-(paint.ascent()+paint.descent())/2,paint)
         }
-        drawRect(paper,Offset(x,y),Size(w,h))
-        drawRect(ink,Offset(x,y),Size(w,h),style=Stroke(1.dp.toPx()))
-        fun panel(index:Int,left:Float,top:Float,pw:Float,ph:Float) {
-            val player=board.players[index]
-            val cx=left+pw/2
-            val pad=8.dp.toPx()
-            val a=top+ph*.22f
-            val b=top+ph*.42f
-            val c=top+ph*.62f
-            label(opponentName(player.playerId),cx,top+ph*.11f,pw-pad,true)
-            line(left,a,left+pw,a)
-            label("Гора: ${player.mountain}",cx,(a+b)/2,pw-pad)
-            line(left,b,left+pw,b)
-            label("Пуля: ${player.pulya}",cx,(b+c)/2,pw-pad)
-            line(left,c,left+pw,c)
-            val others=board.players.filter { it.playerId!=player.playerId }
-            val step=(top+ph-c)/others.size
+        drawRect(paper,at(0f,0f),Size(w,h))
+        drawRect(ink,at(0f,0f),Size(w,h),style=Stroke(1.dp.toPx()))
+        // Three-seat sheet is the traditional U-shaped sheet rotated so the human is at the bottom.
+        // Four-seat sheet has a closed set of concentric rectangles.
+        for(d in listOf(.16f,.32f)) {
+            line(d,if(n==3)0f else d,d,1f-d)
+            line(d,1f-d,1f-d,1f-d)
+            line(1f-d,1f-d,1f-d,if(n==3)0f else d)
+            if(n==4) line(d,d,1f-d,d)
+        }
+        line(0f,1f,.5f,.5f)
+        line(1f,1f,.5f,.5f)
+        if(n==4) {
+            line(0f,0f,.5f,.5f)
+            line(1f,0f,.5f,.5f)
+        } else line(.5f,0f,.5f,.5f)
+
+        // Divide the outer whist strip into one cell per opposing seat.
+        val splits=if(n==3) listOf(.5f) else listOf(.39f,.61f)
+        for(t in splits) {
+            line(0f,t,.16f,t)
+            line(.84f,t,1f,t)
+            line(t,.84f,t,1f)
+            if(n==4) line(t,0f,t,.16f)
+        }
+        fun seat(index:Int,side:String) {
+            val player=players[index]
+            val name=opponentName(player.playerId)
+            val others=players.filter { it.playerId!=player.playerId }
+            val positions=if(n==3) listOf(.29f,.71f) else listOf(.25f,.5f,.75f)
+            when(side) {
+                "left" -> {
+                    label(name,.39f,if(n==3).32f else .45f,.15f,.11f,true)
+                    label("П: ${player.pulya}",.385f,.55f,.12f,.10f)
+                    label("Г: ${player.mountain}",.24f,.5f,.15f,.13f)
+                }
+                "right" -> {
+                    label(name,.61f,if(n==3).32f else .5f,.15f,.11f,true)
+                    label("П: ${player.pulya}",.615f,.55f,.12f,.10f)
+                    label("Г: ${player.mountain}",.76f,.5f,.15f,.13f)
+                }
+                "bottom" -> {
+                    label(name,.5f,.62f,.24f,.11f,true)
+                    label("П: ${player.pulya}",.5f,.66f,.18f,.07f)
+                    label("Г: ${player.mountain}",.5f,.79f,.40f,.08f)
+                }
+                "top" -> {
+                    label(name,.5f,.38f,.24f,.11f,true)
+                    label("П: ${player.pulya}",.5f,.34f,.18f,.07f)
+                    label("Г: ${player.mountain}",.5f,.21f,.40f,.08f)
+                }
+            }
             for((j,other) in others.withIndex()) {
-                val value=player.whists[other.playerId] ?: 0
-                label("${opponentName(other.playerId)}: $value",cx,c+step*(j+.5f),pw-pad,maxHeight=step)
+                val value="${opponentName(other.playerId)}: ${player.whists[other.playerId] ?: 0}"
+                val t=positions[j]
+                when(side) {
+                    "left" -> label(value,.08f,t,.155f,.12f)
+                    "right" -> label(value,.92f,t,.155f,.12f)
+                    "bottom" -> label(value,t,.92f,if(n==3).36f else .21f,.13f)
+                    "top" -> label(value,t,.08f,.21f,.13f)
+                }
             }
         }
-        if(n==3) {
-            // Two opponents above; the human seat spans the bottom.
-            val topH=h*.53f
-            line(x,y+topH,x+w,y+topH)
-            line(x+w/2,y,x+w/2,y+topH)
-            panel(1,x,y,w/2,topH)
-            panel(2,x+w/2,y,w/2,topH)
-            panel(0,x,y+topH,w,h-topH)
-        } else {
-            val halfW=w/2
-            val halfH=h/2
-            line(x+halfW,y,x+halfW,y+h)
-            line(x,y+halfH,x+w,y+halfH)
-            panel(1,x,y,halfW,halfH)
-            panel(2,x+halfW,y,halfW,halfH)
-            panel(0,x,y+halfH,halfW,halfH)
-            panel(3,x+halfW,y+halfH,halfW,halfH)
-        }
+        seat(0,"bottom")
+        seat(1,"left")
+        seat(2,"right")
+        if(n==4) seat(3,"top")
+        val center=at(.5f,.5f)
+        val radius=minOf(13.dp.toPx(),h*.055f,w*.035f)
+        drawCircle(paper,radius,center)
+        drawCircle(ink,radius,center,style=Stroke(1.dp.toPx()))
+        label(board.dealNumber.toString(),.5f,.5f,2*radius/w,2*radius/h,true)
     }
-    Text("Висты в каждом секторе записаны на указанного участника.",style=MaterialTheme.typography.bodySmall)
+    Text("Г — гора, П — пуля, внешние сектора — направленные висты. В центре — число раздач.",style=MaterialTheme.typography.bodySmall)
 }
