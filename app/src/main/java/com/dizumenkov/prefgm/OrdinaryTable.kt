@@ -20,9 +20,10 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit) {
     var collecting by remember(controller) { mutableStateOf(false) }
     var lastCards by remember(controller) { mutableStateOf(emptyList<com.dizumenkov.prefgm.rules.PlayedCard>()) }
+    var hint by remember(controller) { mutableStateOf<Card?>(null) }
     var revision by remember(controller) { mutableIntStateOf(0) }
     val observation=remember(controller,revision) { controller.observe(0) }
     var discard by remember(controller,revision) { mutableStateOf(emptyList<Card>()) }
@@ -30,6 +31,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     fun act(id:Int,action:DealAction) {
         val before=controller.observe(0)
         controller.dispatch(id,action)
+        hint=null
         if(action is DealAction.Play && before.trick.size==2) {
             lastCards=before.trick+com.dizumenkov.prefgm.rules.PlayedCard(requireNotNull(before.turn),action.card)
             collecting=true
@@ -44,7 +46,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         }
         val id=controller.actingPlayer() ?: return@LaunchedEffect
         if(id==0) return@LaunchedEffect
-        delay(moveDelay)
+        delay(if(controller.canUndo(0)) maxOf(moveDelay,2000L) else moveDelay)
         val o=controller.observe(requireNotNull(controller.turn))
         val difficulty=settings.opponents[id-1].difficulty
         val action=when(o.phase) {
@@ -81,11 +83,23 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
     val variant=when(settings.variant){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}
+    hint?.let { card ->
+        AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендуемый ход")},
+            text={Text(cardLabel(card)+" — рекомендация ИИ на основании доступных карт и истории взяток.")},
+            confirmButton={TextButton(onClick={hint=null}){Text("Понятно")}})
+    }
     Column(Modifier.fillMaxSize().background(background,RoundedCornerShape(12.dp)).padding(8.dp),
         verticalArrangement=Arrangement.SpaceBetween) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("$variant • Раздача $round • Пуля ${settings.pulyaLimit}",color=ink)
             Spacer(Modifier.weight(1f))
+            if(controller.canUndo(0) && !collecting) TextButton(onClick={
+                controller.undo(0);hint=null;revision++
+            }) { Text("Отмена хода",color=ink) }
+            if(useHints && myTurn && observation.phase==GamePhase.PLAYING && activeCards.isNotEmpty()) TextButton(onClick={
+                val o=controller.observe(requireNotNull(controller.turn))
+                hint=ContractBot.choose(o.hand,o.trick,controller.publicTrickHistory(),if(o.misere)null else o.contract,o.declarer,o.playerId,Difficulty.HARD,o.misere)
+            }) { Text("Подсказка",color=ink) }
             TextButton(onClick=onPool){Text("Пулька",color=ink)}
             TextButton(onClick=onBack){Text("Выход",color=ink)}
         }
