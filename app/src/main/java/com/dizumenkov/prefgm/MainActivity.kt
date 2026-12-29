@@ -69,6 +69,8 @@ fun PrefApp() {
     val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",listOf(30,70,50)[i-1]).coerceIn(0,100)) } }
     val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",listOf(50,50,80)[i-1]).coerceIn(0,100)) } }
     fun botSettings(id:Int)=BotSettings(opponentName(id),Difficulty.entries[when(id){1->bot1;2->bot2;else->bot3}],risks[id-1],depths[id-1])
+    val partyProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..3)add(preferences.getInt("party_profile$id",id).coerceIn(1,3)) } }
+    val trainingProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("training_profile$id",id).coerceIn(1,3)) } }
     var responsibility by rememberSaveable { mutableStateOf(WhistResponsibility.FULL.name) }
     var distribution by rememberSaveable { mutableStateOf(WhistDistribution.GREEDY.name) }
     var gameRaspassInitial by rememberSaveable { mutableStateOf(1) }
@@ -77,6 +79,7 @@ fun PrefApp() {
     var experimentalClosure by rememberSaveable { mutableStateOf(false) }
     var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
+    fun partyName(id:Int)=gameSettings?.let{seatNames(it.opponents).getOrNull(id)} ?: opponentName(id)
     var controller by remember { mutableStateOf<GameController?>(null) }
     var results by remember { mutableStateOf(emptyList<RoundResult>()) }
     var round by remember { mutableIntStateOf(1) }
@@ -167,21 +170,14 @@ fun PrefApp() {
                                 }
                             }
                         }
-                        for(id in 1 until playerCount) {
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text(opponentName(id))
-                                for((index,label) in listOf("Лёгкий","Средний","Сложный").withIndex()) {
-                                    FilterChip(selected=(when(id){1->bot1;2->bot2;else->bot3})==index,
-                                        onClick={when(id){1->bot1=index;2->bot2=index;else->bot3=index}},label={Text(label)})
-                                }
-                            }
+                        for(id in 1 until playerCount) ProfilePicker(id,partyProfiles[id-1]) { profile ->
+                            partyProfiles[id-1]=profile
+                            preferences.edit().putInt("party_profile$id",profile).apply()
                         }
                         val limit=poolLimit.toIntOrNull()
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
-                                    listOf(bot1,bot2,bot3).take(playerCount-1).mapIndexed { index,difficulty ->
-                                        botSettings(index+1)
-                                    },stalingrad,misereOverbiddable)
+                                    partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure)
                                 finished=false
                                 results=emptyList()
@@ -233,12 +229,12 @@ fun PrefApp() {
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 for((classic,label) in listOf(false to "Табличная",true to "Классическая")) FilterChip(selected=classicPool==classic,onClick={classicPool=classic;preferences.edit().putBoolean("classic_pool",classic).apply()},label={Text(label)})
                             }
-                            if(classicPool) ClassicPool(board) else {
+                            if(classicPool) ClassicPool(board,board.players.map{partyName(it.playerId)}) else {
                             Row(Modifier.fillMaxWidth()) {
-                                for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else opponentName(it.playerId)) })) Text(label,Modifier.weight(1f))
+                                for(label in listOf("Игрок","Пуля","Гора")+(board.players.map { "На "+(if(it.playerId==0)"Вас" else partyName(it.playerId)) })) Text(label,Modifier.weight(1f))
                             }
                             for(player in board.players) Row(Modifier.fillMaxWidth()) {
-                                Text(if(player.playerId==0)"Вы" else opponentName(player.playerId),Modifier.weight(1f))
+                                Text(if(player.playerId==0)"Вы" else partyName(player.playerId),Modifier.weight(1f))
                                 Text(player.pulya.toString(),Modifier.weight(1f))
                                 Text(player.mountain.toString(),Modifier.weight(1f))
                                 for(other in board.players) Text(if(other.playerId==player.playerId)"—" else (player.whists[other.playerId] ?: 0).toString(),Modifier.weight(1f))
@@ -255,7 +251,7 @@ fun PrefApp() {
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
-                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(if(id==0)"Вы" else opponentName(id))+": $n"})
+                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(partyName(id))+": $n"})
                         }
                     }
                 }
@@ -271,7 +267,7 @@ fun PrefApp() {
                                 val whole=amount.numerator % amount.denominator == 0L
                                 val value=if(whole) (amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
                                 Row(Modifier.fillMaxWidth()) {
-                                    Text(if(id==0)"Вы" else opponentName(id),Modifier.weight(1f))
+                                    Text(partyName(id),Modifier.weight(1f))
                                     Text((if(amount.numerator>0)"+" else "")+value)
                                 }
                             }
@@ -307,6 +303,10 @@ fun PrefApp() {
                             }
                         }
                     }
+                    for(id in 1..2) ProfilePicker(id,trainingProfiles[id-1]) { profile ->
+                        trainingProfiles[id-1]=profile
+                        preferences.edit().putInt("training_profile$id",profile).apply()
+                    }
                     if (!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 100")
                     else {
                         val policy = RaspassPolicy(requireNotNull(start), RaspassProgression.valueOf(progression), requireNotNull(cap))
@@ -322,7 +322,7 @@ fun PrefApp() {
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], listOf(botSettings(1),botSettings(2)), useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}) { back() }
                 "settings" -> {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
@@ -392,5 +392,13 @@ fun PrefApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfilePicker(seat:Int,profile:Int,onSelect:(Int)->Unit) {
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text("Соперник $seat")
+        for(id in 1..3) FilterChip(selected=profile==id,onClick={onSelect(id)},label={Text(opponentName(id))})
     }
 }
