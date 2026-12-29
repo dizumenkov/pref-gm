@@ -23,6 +23,9 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.ai.RaspassBot
+import com.dizumenkov.prefgm.ai.Lookahead
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.dizumenkov.prefgm.ai.RaspassAdvisor
 import com.dizumenkov.prefgm.ai.RaspassHint
 import com.dizumenkov.prefgm.ai.HintReason
@@ -39,7 +42,7 @@ internal fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, difficulties: List<Difficulty>, useHints: Boolean, showContinue: Boolean, onBack: () -> Unit) {
+fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, onBack: () -> Unit) {
     var dealer by remember { mutableStateOf(2) }
     var round by remember { mutableStateOf(1) }
     var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),RaspassLeadPolicy.WINNER_LEADS)) }
@@ -91,7 +94,14 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
             val pending = state
             delay(if (undoState != null) maxOf(moveDelay, 2000L) else moveDelay)
             if (state !== pending || collecting || showStats) return@LaunchedEffect
-            move(RaspassBot.choose(state.hands.getValue(state.turn), state.trick, history, difficulties[state.turn-1]))
+            val bot=bots[pending.turn-1]
+            val publicHistory=history
+            val hand=pending.hands.getValue(pending.turn)
+            val card=withContext(Dispatchers.Default) {
+                Lookahead.choose(hand,pending.trick,publicHistory,pending.order,pending.turn,null,null,false,bot)
+                    ?: RaspassBot.choose(hand,pending.trick,publicHistory,bot.difficulty)
+            }
+            if(state===pending && !collecting && !showStats) move(card)
         }
     }
     val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
