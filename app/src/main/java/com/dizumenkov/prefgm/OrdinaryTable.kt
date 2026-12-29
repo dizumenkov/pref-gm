@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.dizumenkov.prefgm.engine.*
 import com.dizumenkov.prefgm.ai.ContractBot
 import com.dizumenkov.prefgm.ai.Lookahead
+import com.dizumenkov.prefgm.ai.RaspassBot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
@@ -25,7 +26,7 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState,paused:Boolean=false) {
     var viewingTalon by tableState.viewingTalon
     var collecting by tableState.collecting
     var lastCards by tableState.lastCards
@@ -49,7 +50,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         revision++
         if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
-    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay) {
+    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay,paused) {
+        if(paused)return@LaunchedEffect
         if(viewingTalon) {
             if(trickDelay!=null) { delay(trickDelay); viewingTalon=false }
             return@LaunchedEffect
@@ -79,10 +81,13 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val history=controller.publicTrickHistory()
                 val contract=if(o.misere)null else o.contract
                 val visible=controller.openHands()
-                val dead=controller.ownDiscard(id)
+                val revealed=controller.revealedRaspassTalon()
+                val forced=controller.currentRaspassTalon()
+                val dead=controller.ownDiscard(id)+revealed
                 val talon=controller.publicTalon()
                 val card=withContext(Dispatchers.Default) {
-                    Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot,knownHands=visible,knownDead=dead,knownTalon=talon)
+                    if(forced!=null) RaspassBot.forcedLead(o.legalCards,o.trick,forced,settings.playerCount==4)
+                    else Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot,knownHands=visible,knownDead=dead,knownTalon=talon,forcedHistory=revealed.map{it.suit})
                         ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,difficulty,o.misere)
                 }
                 DealAction.Play(card)
@@ -106,7 +111,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
 
     val names=seatNames(settings.opponents)
-    val winner=if(collecting && lastCards.size==3) com.dizumenkov.prefgm.rules.TrickRules.winner(lastCards,observation.contract?.strain?.trump) else null
+    val winner=if(collecting)controller.lastTrickWinner() else null
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
@@ -120,7 +125,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         val choosingMode=controller.awaitingDefenseMode()
         val order=(1..settings.playerCount).map{(o.dealer+it)%settings.playerCount}.filter{settings.playerCount==3 || it!=o.dealer}
         val visible=controller.openHands()
-        val dead=controller.ownDiscard(0)
+        val revealed=controller.revealedRaspassTalon()
+        val forced=controller.currentRaspassTalon()
+        val dead=controller.ownDiscard(0)+revealed
         val publicTalon=controller.publicTalon()
         val returning=controller.awaitingReturnWhist()
         var suggestedCard:Card?=null
@@ -147,10 +154,10 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
                 GamePhase.PLAYING -> {
                     val contract=if(o.misere)null else o.contract
-                    val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile,knownHands=visible,knownDead=dead,knownTalon=publicTalon)
+                    val simulated=if(forced!=null)RaspassBot.forcedLead(o.legalCards,o.trick,forced,settings.playerCount==4) else Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile,knownHands=visible,knownDead=dead,knownTalon=publicTalon,forcedHistory=revealed.map{it.suit})
                     val card=simulated ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
                     suggestedCard=card
-                    "Ход: "+cardLabel(card)+". "+if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
+                    "Ход: "+cardLabel(card)+". "+if(forced!=null) "Учтена масть прикупа." else if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
                 }
                 else -> null
             }
@@ -199,7 +206,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 }
             }
-            Text(if(collecting) "Взятку взял: "+(controller.publicTrickHistory().lastOrNull()?.let{t->names[com.dizumenkov.prefgm.rules.TrickRules.winner(t,observation.contract?.strain?.trump)]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
+            Text(if(collecting) "Взятку взял: "+(winner?.let{names[it]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
+            if(!collecting) controller.currentRaspassTalon()?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=12.sp)}
             if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=11.sp)
 
             if(viewingTalon) {
@@ -274,7 +282,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }
             Column(Modifier.weight(0.30f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 for(id in right) OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
-                if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт",color=ink,fontSize=11.sp)
+                if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт"+(observation.tricks[observation.dealer]?.let{" • взятки: $it"} ?: ""),color=if(winner==observation.dealer)Color(0xFFE8CE89) else ink,fontSize=11.sp)
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
