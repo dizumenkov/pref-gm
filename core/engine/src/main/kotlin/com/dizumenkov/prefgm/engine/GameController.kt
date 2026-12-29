@@ -44,6 +44,16 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
         GamePhase.PLAYING -> play?.turn ?: low?.turn
         else -> null
     }
+    fun publicHandCounts(): Map<Int,Int> = (0 until players).associateWith { id ->
+        when {
+            play != null -> play!!.hands[id].orEmpty().size
+            low != null -> low!!.hands[id].orEmpty().size
+            ordered?.playerId == id -> ordered!!.cards.size
+            selection?.playerId == id || miserePlayer == id -> 12
+            else -> deal.hands[id].orEmpty().size
+        }
+    }
+    fun publicTalon(): List<Card> = if (selection != null || miserePlayer != null) deal.talon.toList() else emptyList()
     fun observe(player: Int): PlayerObservation {
         require(player in 0 until players)
         val hand = when {
