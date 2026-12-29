@@ -7,6 +7,7 @@ import kotlin.random.Random
 sealed interface DealAction {
     data class Auction(val action: AuctionAction): DealAction
     data class Order(val discard: List<Card>, val contract: Contract): DealAction
+    data class OrderMisere(val discard: List<Card>): DealAction
     data class Defend(val choice: DefenseChoice): DealAction
     data class Play(val card: Card): DealAction
 }
@@ -17,16 +18,18 @@ data class PlayerObservation(
     val tricks: Map<Int, Int>, val auctionHistory: List<Pair<Int,AuctionAction>>,
     val legalAuctionActions: List<AuctionAction>, val legalCards: List<Card>,
     val minimumContract: Contract?, val dealer: Int,
-    val defenseChoices: Map<Int,DefenseChoice>
+    val defenseChoices: Map<Int,DefenseChoice>, val misere: Boolean
 )
 sealed interface RoundResult {
     data class Ordinary(val result: DealResult): RoundResult
     data class Raspass(val result: LowTrickResult): RoundResult
+    data class Misere(val result: LowTrickResult): RoundResult
 }
-class GameController(private val players: Int, dealer: Int, random: Random = Random.Default) {
+class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true) {
     private val deal = Dealer.deal(players, dealer, random)
-    private var auction = AuctionState.start(deal.hands.keys.toList())
+    private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
+    private var miserePlayer: Int? = null
     private var selection: TalonSelection? = null
     private var ordered: OrderedHand? = null
     private var defense: DefenseState? = null
@@ -36,7 +39,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
         private set
     val turn: Int? get() = when(phase) {
         GamePhase.AUCTION -> auction.turn
-        GamePhase.DISCARD -> selection?.playerId
+        GamePhase.DISCARD -> selection?.playerId ?: miserePlayer
         GamePhase.WHISTING -> defense?.turn
         GamePhase.PLAYING -> play?.turn ?: low?.turn
         else -> null
@@ -48,15 +51,16 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
             low != null -> low!!.hands[player].orEmpty()
             ordered?.playerId == player -> ordered!!.cards
             selection?.playerId == player -> selection!!.cards
+            miserePlayer == player -> deal.hands.getValue(player) + deal.talon
             else -> deal.hands[player].orEmpty()
         }
         return PlayerObservation(phase, player, turn, hand.toList(), ordered?.contract ?: auction.highest,
-            ordered?.playerId ?: selection?.playerId, (play?.trick ?: low?.trick).orEmpty().toList(),
+            ordered?.playerId ?: selection?.playerId ?: miserePlayer, (play?.trick ?: low?.trick).orEmpty().toList(),
             (play?.tricks ?: low?.tricks).orEmpty().toMap(), history.toList(),
             if (phase == GamePhase.AUCTION && turn == player) auction.legalActions() else emptyList(),
             if (phase == GamePhase.PLAYING && turn == player) (play?.legalCards() ?: low?.legalCards()).orEmpty() else emptyList(),
             if (phase == GamePhase.DISCARD && turn == player) selection?.minimum else null,
-            deal.dealer, defense?.choices.orEmpty().toMap())
+            deal.dealer, defense?.choices.orEmpty().toMap(), auction.misereHighest)
     }
     fun dispatch(player: Int, action: DealAction) {
         require(player == turn)
@@ -67,6 +71,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 history.add(player to action.action)
                 when(val outcome = auction.outcome) {
                     is AuctionOutcome.Winner -> { selection = TalonSelection.take(deal,outcome); phase = GamePhase.DISCARD }
+                    is AuctionOutcome.MisereWinner -> { miserePlayer = outcome.playerId; phase = GamePhase.DISCARD }
                     AuctionOutcome.Raspass -> { low = LowTrickPlay.raspass(deal,RaspassLeadPolicy.WINNER_LEADS); phase = GamePhase.PLAYING }
                     null -> Unit
                 }
@@ -77,6 +82,11 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 ordered = hand
                 defense = DefenseState(player,deal.hands.keys.filterNot { it == player })
                 phase = GamePhase.WHISTING
+            }
+            is DealAction.OrderMisere -> {
+                require(phase == GamePhase.DISCARD && player == miserePlayer)
+                low = LowTrickPlay.misere(deal, player, action.discard)
+                phase = GamePhase.PLAYING
             }
             is DealAction.Defend -> {
                 require(phase == GamePhase.WHISTING)
@@ -103,6 +113,6 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     }
     fun result(): RoundResult {
         check(phase == GamePhase.DEAL_COMPLETED)
-        return play?.let { RoundResult.Ordinary(it.result()) } ?: RoundResult.Raspass(requireNotNull(low).result())
+        return play?.let { RoundResult.Ordinary(it.result()) } ?: requireNotNull(low).result().let { if (it.mode == LowTrickMode.MISERE) RoundResult.Misere(it) else RoundResult.Raspass(it) }
     }
 }
