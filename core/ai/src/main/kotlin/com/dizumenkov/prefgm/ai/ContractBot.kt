@@ -11,6 +11,24 @@ object ContractBot {
             val ranks=cards.map{it.rank}
             (if(Rank.ACE in ranks)1.0 else 0.0)+(if(Rank.KING in ranks)if(cards.size>=2)0.65 else 0.25 else 0.0)+(if(Rank.QUEEN in ranks && cards.size>=3)0.3 else 0.0)
         }
+        if(strain==Strain.NO_TRUMP) {
+            val estimate=Suit.entries.sumOf { suit ->
+                val ranks=hand.filter{it.suit==suit}.map{it.rank.ordinal}.toSet()
+                val top=Rank.ACE.ordinal
+                val run=(top downTo 0).takeWhile{it in ranks}.size
+                val length=ranks.size
+                val missingHigher=(top downTo (ranks.minOrNull() ?: top)).count{it !in ranks}
+                val develop=(length-run).coerceAtLeast(0)*when {
+                    length==8 -> 1.0
+                    length>=6 && missingHigher<=2 -> 0.85
+                    length>=5 && run>=2 -> 0.75
+                    length>=4 && missingHigher<=2 -> 0.55
+                    else -> 0.15
+                }
+                run+develop
+            }
+            return estimate.coerceIn(0.0,10.0)
+        }
         val trumpCards=hand.filter{it.suit==strain.trump}
         val trumps=trumpCards.size
         val trumpHonors=trumpCards.sumOf{when(it.rank){Rank.ACE->1.0;Rank.KING->if(trumps>=2)0.65 else 0.25;Rank.QUEEN->if(trumps>=3)0.3 else 0.0;else->0.0}}
@@ -44,6 +62,12 @@ object ContractBot {
     private fun misereDanger(cards:List<Card>):Double=Suit.entries.sumOf { suit ->
         val ranks=cards.filter{it.suit==suit}.map{it.rank.ordinal}.sorted()
         ranks.mapIndexed{i,v->(v-i).coerceAtLeast(0).toDouble()}.sum()
+    }
+    fun preferOpen(hand:List<Card>,contract:Contract,risk:Int):Boolean {
+        val norm=when(contract.tricks){6->4;7->2;else->1}
+        val strength=defenseStrength(hand,contract)
+        val threshold=norm/2.0+0.55+(50-risk.coerceIn(0,100))/100.0
+        return strength<threshold
     }
     fun defenseStrength(hand:List<Card>,contract:Contract):Double = strength(hand,contract.strain)
     fun discard(hand:List<Card>, contract:Contract?, misere:Boolean):List<Card> =
