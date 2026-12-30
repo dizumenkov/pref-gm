@@ -20,7 +20,8 @@ data class AuctionState private constructor(
     val outcome: AuctionOutcome? = null,
     val misereOverbiddable: Boolean = true,
     val misereHighest: Boolean = false,
-    val bidders: Set<Int> = emptySet()
+    val bidders: Set<Int> = emptySet(),
+    val misereBidders: Set<Int> = emptySet()
 ) {
     companion object {
         fun start(order: List<Int>, misereOverbiddable: Boolean = true): AuctionState {
@@ -30,6 +31,7 @@ data class AuctionState private constructor(
     }
     fun legalActions(): List<AuctionAction> {
         if (outcome != null) return emptyList()
+        if(turn in misereBidders) return listOf(AuctionAction.Pass)
         val bids = Contract.all().filter { if (misereHighest) misereOverbiddable && it.tricks >= 9 else highest == null || it > highest ||
             (it == highest && order.indexOf(turn) < order.indexOf(requireNotNull(leader))) }
         val misere = if (turn !in bidders && !misereHighest && (highest?.tricks ?: 0) <= 8) listOf(AuctionAction.Misere) else emptyList()
@@ -50,6 +52,6 @@ data class AuctionState private constructor(
         val nextTurn = if (result != null) player else (1..order.size)
             .map { order[(order.indexOf(player) + it) % order.size] }
             .first { it !in nextPassed && it != nextLeader }
-        return copy(turn = nextTurn, passed = nextPassed, highest = nextHighest, leader = nextLeader, outcome = result, misereHighest = nextMisere, bidders = if (action == AuctionAction.Pass) bidders else bidders + player)
+        return copy(turn = nextTurn, passed = nextPassed, highest = nextHighest, leader = nextLeader, outcome = result, misereHighest = nextMisere, bidders = if (action == AuctionAction.Pass) bidders else bidders + player, misereBidders = if(action==AuctionAction.Misere) misereBidders+player else misereBidders)
     }
 }
