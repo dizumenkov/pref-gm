@@ -71,7 +71,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
             if(kind!=2) Choice("Играющий",player,active,{(it+1).toString()},{declarer=it})
         }
         if(kind==0) {
-            Choice("Контракт",contract,Contract.all(),{it.tricks.toString()+when(it.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}},{contract=it;defense=0})
+            Choice("Контракт",contract,Contract.all(),::contractLabel,{contract=it;defense=0})
             val labels=listOf("Оба вист","Вист игрока ${defenders[0]+1}","Вист игрока ${defenders[1]+1}","Оба пас","Полвиста игрока ${defenders[1]+1}")
             Choice("Защита",defense,if(contract.tricks<=7)(0..4).toList() else (0..3).toList(),{labels[it]},{defense=it})
         }
@@ -96,11 +96,11 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
             TextButton(enabled=results.isNotEmpty(),onClick={results=results.dropLast(1);dealer=(dealer+count-1)%count}){Text("Удалить последнюю")}
             TextButton(onClick={results=emptyList();dealer=0}){Text("Очистить")}
         }
-        for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->r.result.contract.toString()+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
+        for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->contractLabel(r.result.contract)+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
         if(board!=null) {
             HorizontalDivider()
             val balances=SessionScoring.settle(settings,board,policy).balances
-            for(p in board.players) Text("Игрок ${p.playerId+1}: пуля ${p.pulya}, гора ${p.mountain}, итог ${balances.getValue(p.playerId).numerator}/${count}")
+            for(p in board.players) Text("Игрок ${p.playerId+1}: пуля ${p.pulya}, гора ${p.mountain}, итог ${scoreLabel(balances.getValue(p.playerId))}")
             ClassicPool(board,board.players.map{"Игрок "+(it.playerId+1)})
         }
     }
