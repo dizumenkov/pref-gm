@@ -61,7 +61,7 @@ internal fun PoolCalculator(onBack:()->Unit) {
             Text("Итог в вистах",style=MaterialTheme.typography.titleLarge)
             for((id,amount) in settlement.balances) Row(Modifier.fillMaxWidth()) {
                 Text(name(id),Modifier.weight(1f))
-                val value=if(amount.numerator%amount.denominator==0L)(amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
+                val value=scoreLabel(amount)
                 Text((if(amount.numerator>0)"+" else "")+value)
             }
             Text("Контрольная сумма: 0. Вес пули и горы: 10.")
