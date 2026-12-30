@@ -29,25 +29,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme { PrefApp() } }
+        val session=androidx.lifecycle.ViewModelProvider(this)[PartyViewModel::class.java]
+        setContent { MaterialTheme { PrefApp(session) } }
     }
 }
 
 @Composable
-fun PrefApp() {
+internal fun PrefApp(session:PartyViewModel) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("interface_settings", android.content.Context.MODE_PRIVATE) }
-    val store=remember(preferences){CheckpointStore(preferences)}
-    val scope=rememberCoroutineScope()
-    var savedParty by remember { mutableStateOf(store.load()) }
-    var saveError by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var failedCheckpoint by remember { mutableStateOf<PartySave?>(null) }
+    val store=session.store
+    val scope=session.viewModelScope
+    var savedParty by session.savedParty
+    var saveError by session.saveError
+    var saving by session.saving
+    var failedCheckpoint by session.failedCheckpoint
     fun saveCheckpoint(checkpoint:PartySave) {
         if(saving)return
         saving=true
@@ -57,8 +59,8 @@ fun PrefApp() {
             saving=false
         }
     }
-    var recoveryError by remember { mutableStateOf(store.hasCheckpoint() && savedParty==null) }
-    var confirmReplace by remember { mutableStateOf(false) }
+    var recoveryError by session.recoveryError
+    var confirmReplace by session.confirmReplace
     fun clearCheckpoint():Boolean { val ok=store.clear(); if(ok)savedParty=null else saveError=true; return ok }
     var classicPool by remember { mutableStateOf(preferences.getBoolean("classic_pool",false)) }
     var useHints by remember { mutableStateOf(preferences.getBoolean("use_hints", true)) }
@@ -66,48 +68,65 @@ fun PrefApp() {
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
     var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
     var bot2 by remember { mutableStateOf(preferences.getInt("bot2",1).coerceIn(0,2)) }
-    var screen by remember { mutableStateOf("menu") }
+    var screen by session.screen
     DisposableEffect(screen) {
         val activity=context as? Activity
         val bars=activity?.let { WindowCompat.getInsetsController(it.window,it.window.decorView) }
         if(screen=="game" || screen=="raspass") bars?.hide(WindowInsetsCompat.Type.statusBars()) else bars?.show(WindowInsetsCompat.Type.statusBars())
         onDispose { bars?.show(WindowInsetsCompat.Type.statusBars()) }
     }
-    var returnScreen by rememberSaveable { mutableStateOf("menu") }
+    var returnScreen by session.returnScreen
     var initial by rememberSaveable { mutableStateOf(preferences.getString("raspass_initial","1") ?: "1") }
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
     var progression by rememberSaveable { mutableStateOf(preferences.getString("raspass_progression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
-    var variant by rememberSaveable { mutableStateOf(GameVariant.SOCHI.name) }
-    var playerCount by rememberSaveable { mutableStateOf(3) }
-    var poolLimit by rememberSaveable { mutableStateOf("10") }
-    var stalingrad by rememberSaveable { mutableStateOf(false) }
-    var misereOverbiddable by rememberSaveable { mutableStateOf(true) }
+    var variant by rememberSaveable { mutableStateOf(preferences.getString("setup_variant",GameVariant.SOCHI.name) ?: GameVariant.SOCHI.name) }
+    var playerCount by rememberSaveable { mutableStateOf(preferences.getInt("setup_playerCount",3)) }
+    var poolLimit by rememberSaveable { mutableStateOf(preferences.getString("setup_poolLimit","10") ?: "10") }
+    var stalingrad by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_stalingrad",false)) }
+    var misereOverbiddable by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_misereOverbiddable",true)) }
     var bot3 by remember { mutableStateOf(preferences.getInt("bot3",2).coerceIn(0,2)) }
     val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",listOf(30,70,50)[i-1]).coerceIn(0,100)) } }
     val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",listOf(50,50,80)[i-1]).coerceIn(0,100)) } }
     fun botSettings(id:Int)=BotSettings(opponentName(id),Difficulty.entries[when(id){1->bot1;2->bot2;else->bot3}],risks[id-1],depths[id-1])
     val partyProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..3)add(preferences.getInt("party_profile$id",id).coerceIn(1,3)) } }
     val trainingProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("training_profile$id",id).coerceIn(1,3)) } }
-    var responsibility by rememberSaveable { mutableStateOf(WhistResponsibility.FULL.name) }
-    var distribution by rememberSaveable { mutableStateOf(WhistDistribution.GREEDY.name) }
-    var gameRaspassInitial by rememberSaveable { mutableStateOf(1) }
-    var gameRaspassMax by rememberSaveable { mutableStateOf(100) }
-    var gameRaspassProgression by rememberSaveable { mutableStateOf(RaspassProgression.CONSTANT.name) }
-    var experimentalClosure by rememberSaveable { mutableStateOf(false) }
-    var raspassTalon by rememberSaveable { mutableStateOf(false) }
+    var responsibility by rememberSaveable { mutableStateOf(preferences.getString("setup_responsibility",WhistResponsibility.FULL.name) ?: WhistResponsibility.FULL.name) }
+    var distribution by rememberSaveable { mutableStateOf(preferences.getString("setup_distribution",WhistDistribution.GREEDY.name) ?: WhistDistribution.GREEDY.name) }
+    var gameRaspassInitial by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassInitial",1)) }
+    var gameRaspassMax by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassMax",100)) }
+    var gameRaspassProgression by rememberSaveable { mutableStateOf(preferences.getString("setup_gameRaspassProgression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
+    var experimentalClosure by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_experimentalClosure",false)) }
+    var raspassTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_raspassTalon",false)) }
     var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
-    var finishAtLimit by rememberSaveable { mutableStateOf(true) }
-    var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
-    var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
+    var finishAtLimit by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_finishAtLimit",true)) }
+    LaunchedEffect(variant,playerCount,poolLimit,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
+        preferences.edit()
+            .putString("setup_variant",variant)
+            .putInt("setup_playerCount",playerCount)
+            .putString("setup_poolLimit",poolLimit)
+            .putBoolean("setup_stalingrad",stalingrad)
+            .putBoolean("setup_misereOverbiddable",misereOverbiddable)
+            .putString("setup_responsibility",responsibility)
+            .putString("setup_distribution",distribution)
+            .putInt("setup_gameRaspassInitial",gameRaspassInitial)
+            .putInt("setup_gameRaspassMax",gameRaspassMax)
+            .putString("setup_gameRaspassProgression",gameRaspassProgression)
+            .putBoolean("setup_experimentalClosure",experimentalClosure)
+            .putBoolean("setup_raspassTalon",raspassTalon)
+            .putBoolean("setup_finishAtLimit",finishAtLimit)
+            .apply()
+    }
+    var scorePolicy by session.scorePolicy
+    var gameSettings by session.gameSettings
     fun partyName(id:Int)=gameSettings?.let{seatNames(it.opponents).getOrNull(id)} ?: opponentName(id)
-    var controller by remember { mutableStateOf<GameController?>(null) }
-    val tableState=remember(controller) { controller?.let{OrdinaryTableState(it)} }
-    var confirmExit by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf(emptyList<RoundResult>()) }
-    var accumulatedBoard by remember { mutableStateOf<ScoreBoard?>(null) }
-    var round by remember { mutableIntStateOf(1) }
-    var confirmFinish by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
+    var controller by session.controller
+    val tableState=session.tableStateFor(controller)
+    var confirmExit by session.confirmExit
+    var results by session.results
+    var accumulatedBoard by session.accumulatedBoard
+    var round by session.round
+    var confirmFinish by session.confirmFinish
+    var finished by session.finished
     fun back() { if(saving || failedCheckpoint!=null){if(!saving)saveError=true;return}; if(screen=="game" && controller?.phase!=GamePhase.DEAL_COMPLETED && !finished || screen=="raspass") { confirmExit=true; return }; screen = if (screen == "settlement") "menu" else if (screen == "bots") "settings" else if (screen == "pulya") returnScreen else if (screen == "game") "menu" else if (screen == "gameSetup" || screen == "raspass" || screen == "raspassSetup" || screen == "game") "newgame" else "menu" }
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
@@ -378,14 +397,16 @@ fun PrefApp() {
                             preferences.edit().putString("raspass_initial",initial)
                                 .putString("raspass_maximum",maximum)
                                 .putString("raspass_progression",progression).apply()
+                            session.training=null
                             screen = "raspass"
                         }, enabled = valid) { Text("Начать тренировку") }
                         TextButton(onClick = { back() }) { Text("Назад") }
                     }
                 }
                     }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}, trainingTalon, confirmExit) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}, trainingTalon, confirmExit, session.training ?: TrainingState(trainingTalon).also{session.training=it}) { back() }
                 "settings" -> {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
                     Text("Интерфейс")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -415,7 +436,8 @@ fun PrefApp() {
                     }
                     TextButton(onClick = { back() }) { Text("Назад") }
                 }
-                "calculator" -> PoolCalculator(onBack={back()})
+                    }
+                "calculator" -> PoolCalculator(onBack={back()},state=session.calculator)
                 "bots" -> {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text("Настройки ИИ соперников",style=MaterialTheme.typography.titleLarge)
