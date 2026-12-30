@@ -80,7 +80,7 @@ internal fun PrefApp(session:PartyViewModel) {
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
     var progression by rememberSaveable { mutableStateOf(preferences.getString("raspass_progression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
     var variant by rememberSaveable { mutableStateOf(preferences.getString("setup_variant",GameVariant.SOCHI.name) ?: GameVariant.SOCHI.name) }
-    var playerCount by rememberSaveable { mutableStateOf(preferences.getInt("setup_playerCount",3)) }
+    var playerCount by rememberSaveable { mutableStateOf(preferences.getInt("setup_playerCount",3).coerceIn(3,4)) }
     var poolLimit by rememberSaveable { mutableStateOf(preferences.getString("setup_poolLimit","10") ?: "10") }
     var stalingrad by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_stalingrad",false)) }
     var misereOverbiddable by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_misereOverbiddable",true)) }
