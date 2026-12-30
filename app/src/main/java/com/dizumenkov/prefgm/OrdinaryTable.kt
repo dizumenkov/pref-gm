@@ -116,7 +116,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
     val variant=when(settings.variant){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}
-    LaunchedEffect(controller,revision,hintRequested) {
+    LaunchedEffect(controller,revision,hintRequested,journal,paused) {
         if(!hintRequested || !useHints || !myTurn) return@LaunchedEffect
         val o=controller.observe(requireNotNull(controller.turn))
         val profile=BotSettings("Советник",Difficulty.HARD,50,100)
