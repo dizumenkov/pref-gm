@@ -6,6 +6,7 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.rules.PlayedCard
 
 internal class OrdinaryTableState(controller:GameController) {
+    val journal=mutableStateOf(false)
     val viewingTalon=mutableStateOf(controller.phase==GamePhase.DISCARD)
     val collecting=mutableStateOf(false)
     val lastCards=mutableStateOf(emptyList<PlayedCard>())
