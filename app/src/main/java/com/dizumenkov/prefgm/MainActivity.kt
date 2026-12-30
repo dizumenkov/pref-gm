@@ -96,7 +96,7 @@ fun PrefApp() {
     var experimentalClosure by rememberSaveable { mutableStateOf(false) }
     var raspassTalon by rememberSaveable { mutableStateOf(false) }
     var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
-    var finishAtLimit by rememberSaveable { mutableStateOf(false) }
+    var finishAtLimit by rememberSaveable { mutableStateOf(true) }
     var scorePolicy by remember { mutableStateOf(SessionScorePolicy()) }
     var gameSettings by remember { mutableStateOf<GameSettings?>(null) }
     fun partyName(id:Int)=gameSettings?.let{seatNames(it.opponents).getOrNull(id)} ?: opponentName(id)
@@ -263,8 +263,8 @@ fun PrefApp() {
                             saveCheckpoint(checkpoint)
                         } },
                         onNext={ if(!saving && failedCheckpoint==null && current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
-                            val board=SessionScoring.preview(settings,results,scorePolicy)
-                            if(scorePolicy.experimentalClosure && board!=null && PoolClosure.complete(board,settings.pulyaLimit)) {
+                            val board=accumulatedBoard
+                            if(SessionScoring.isFinished(settings,board,scorePolicy)) {
                                 if(clearCheckpoint()){finished=true;controller=null;screen="settlement"}
                             } else {
                             controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon)
@@ -310,7 +310,7 @@ fun PrefApp() {
                         }
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
-                            val label=when(result){is RoundResult.Ordinary->result.result.contract.toString();is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
+                            val label=when(result){is RoundResult.Ordinary->contractLabel(result.result.contract);is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
                             Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(partyName(id))+": $n"})
                         }
                     }
@@ -324,8 +324,7 @@ fun PrefApp() {
                         if(board!=null) {
                             val settlement=SessionScoring.settle(requireNotNull(gameSettings),board,scorePolicy)
                             for((id,amount) in settlement.balances) {
-                                val whole=amount.numerator % amount.denominator == 0L
-                                val value=if(whole) (amount.numerator/amount.denominator).toString() else "${amount.numerator}/${amount.denominator}"
+                                val value=scoreLabel(amount)
                                 Row(Modifier.fillMaxWidth()) {
                                     Text(partyName(id),Modifier.weight(1f))
                                     Text((if(amount.numerator>0)"+" else "")+value)
