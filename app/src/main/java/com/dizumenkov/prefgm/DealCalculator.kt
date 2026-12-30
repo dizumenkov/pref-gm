@@ -23,7 +23,7 @@ private fun <T> Choice(label:String, value:T, options:List<T>, format:(T)->Strin
 }
 
 @Composable
-internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
+internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()->Unit) {
     var count by state.count
     var variant by state.variant
     var dealer by state.dealer
@@ -38,6 +38,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
     var cap by state.cap
     var results by state.results
     val taken=state.taken
+    LaunchedEffect(count,variant,dealer,responsibility,distribution,progression,price,cap,results) { onSave() }
     val active=(1..count).map{(dealer+it)%count}.filter{count==3 || it!=dealer}
     val player=declarer.takeIf{it in active} ?: active.first()
     val defenders=active.filter{it!=player}
@@ -89,12 +90,12 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState) {
                     RoundResult.Ordinary(DealResult(player,contract,if(conceded)emptyMap() else tricks,choices,conceded))
                 }
             }
-            results=results+result;dealer=(dealer+1)%count;for(i in taken.indices)taken[i]=0
+            results=results+result;dealer=(dealer+1)%count;for(i in taken.indices)taken[i]=0;onSave()
         }) { Text("Добавить раздачу") }
         Text("Раздач: ${results.size}")
         Row {
-            TextButton(enabled=results.isNotEmpty(),onClick={results=results.dropLast(1);dealer=(dealer+count-1)%count}){Text("Удалить последнюю")}
-            TextButton(onClick={results=emptyList();dealer=0}){Text("Очистить")}
+            TextButton(enabled=results.isNotEmpty(),onClick={results=results.dropLast(1);dealer=(dealer+count-1)%count;onSave()}){Text("Удалить последнюю")}
+            TextButton(onClick={results=emptyList();dealer=0;onSave()}){Text("Очистить")}
         }
         for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->contractLabel(r.result.contract)+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
         if(board!=null) {
