@@ -6,6 +6,20 @@ import kotlin.test.*
 
 class AuditRegressionTest {
     private fun settings(variant:GameVariant,n:Int=3)=GameSettings(variant,n,10,List(n-1){BotSettings("Bot",Difficulty.MEDIUM)})
+    @Test fun rostovInactiveDealerGetsNoPool() {
+        val result=RoundResult.Raspass(LowTrickResult(LowTrickMode.RASPASS,null,mapOf(0 to 0,1 to 4,2 to 6)))
+        val board=SessionScoring.preview(settings(GameVariant.ROSTOV,4),listOf(result),SessionScorePolicy(rulesRevision=2))!!
+        assertEquals(1,board.players[0].pulya)
+        assertEquals(0,board.players[3].pulya)
+    }
+    @Test fun overbidMisereCanOnlyPass() {
+        var a=AuctionState.start(listOf(0,1,2))
+        a=a.apply(0,AuctionAction.Misere)
+        a=a.apply(1,AuctionAction.Bid(Contract(9,Strain.SPADES)))
+        a=a.apply(2,AuctionAction.Pass)
+        assertEquals(0,a.turn)
+        assertEquals(listOf(AuctionAction.Pass),a.legalActions())
+    }
     @Test fun rostovRaspassTie() {
         val result=RoundResult.Raspass(LowTrickResult(LowTrickMode.RASPASS,null,mapOf(0 to 2,1 to 2,2 to 6)))
         val board=SessionScoring.preview(settings(GameVariant.ROSTOV),listOf(result),SessionScorePolicy(rulesRevision=2))!!
