@@ -27,6 +27,7 @@ import com.dizumenkov.prefgm.model.*
 
 @Composable
 internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState,paused:Boolean=false) {
+    var journal by tableState.journal
     var viewingTalon by tableState.viewingTalon
     var collecting by tableState.collecting
     var lastCards by tableState.lastCards
@@ -50,8 +51,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         revision++
         if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
-    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay,paused) {
-        if(paused)return@LaunchedEffect
+    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay,paused,journal) {
+        if(paused || journal)return@LaunchedEffect
         if(viewingTalon) {
             if(trickDelay!=null) { delay(trickDelay); viewingTalon=false }
             return@LaunchedEffect
@@ -98,7 +99,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     }
     val counts=controller.publicHandCounts()
     val talon=controller.publicTalon()
-    val myTurn=controller.actingPlayer()==0 && !collecting && !viewingTalon
+    val myTurn=controller.actingPlayer()==0 && !collecting && !viewingTalon && !journal && !paused
     val activeCards=if(myTurn && observation.phase==GamePhase.PLAYING) controller.observe(requireNotNull(controller.turn)).legalCards else emptyList()
     val openHands=controller.openHands()
     val ordering=myTurn && observation.phase==GamePhase.DISCARD
@@ -163,6 +164,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         }
         hint=advice;recommended=suggestedCard;hintRequested=false
     }
+    if(journal) RoundJournal(names,observation.auctionHistory.map{(id,bid)->names[id]+" — "+bidLabel(bid)},controller.publicTrickHistory().lastOrNull().orEmpty(),controller.lastTrickWinner(),onDismiss={journal=false})
     hint?.let { advice ->
         AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендация ИИ")},
             text={Text(advice)},
@@ -171,8 +173,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     Column(Modifier.fillMaxSize().background(background,RoundedCornerShape(12.dp)).padding(6.dp),
         verticalArrangement=Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("$variant • №$round • Пуля ${settings.pulyaLimit}",Modifier.weight(1f),color=ink,fontSize=12.sp,maxLines=2)
+            Text("$variant • №$round • Пуля ${settings.pulyaLimit}",Modifier.weight(1f),color=ink,fontSize=14.sp,maxLines=2)
             // Header gives remaining width to controls.
+            TextButton(onClick={journal=true},contentPadding=PaddingValues(horizontal=4.dp)) { Text("Журнал",color=ink) }
             if(controller.canUndo(0) && !collecting) TextButton(onClick={
                 controller.undo(0);hint=null;recommended=null;hintRequested=false;revision++
             }) { Text("Отмена",color=ink) }
@@ -193,7 +196,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             Column(Modifier.weight(if(openHands.isEmpty())0.40f else 0.34f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)) {
             if(observation.phase==GamePhase.AUCTION) {
-            Text("Прикуп",color=ink,fontSize=12.sp)
+            Text("Прикуп",color=ink,fontSize=14.sp)
             if(textMode) Text("2 закрытые карты",color=ink)
             else Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 repeat(2) { Box(Modifier.size(26.dp,32.dp).background(Color(0xFF284A80),RoundedCornerShape(5.dp)).border(1.dp,Color.White,RoundedCornerShape(5.dp))) }
@@ -201,31 +204,34 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             } else if(talon.isNotEmpty() && viewingTalon) {
                 if(textMode) Text("Прикуп: "+talon.joinToString(" "){cardLabel(it)},color=ink)
                 else Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text("Прикуп",color=ink,fontSize=12.sp)
+                    Text("Прикуп",color=ink,fontSize=14.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         for(card in talon) TrainingCard(card,true,null,Modifier.size(48.dp,66.dp))
                     }
                 }
             }
             Text(if(collecting) "Взятку взял: "+(winner?.let{names[it]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp)
-            if(!collecting) controller.currentRaspassTalon()?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=12.sp)}
-            if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=11.sp)
+            if(!collecting) controller.currentRaspassTalon()?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
+            if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=13.sp)
 
             if(viewingTalon) {
                 // Continue is placed in the lower control row.
             } else when(observation.phase) {
                 GamePhase.AUCTION -> if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
-                    Button(onClick={expanded=true}) { Text("Торговля ▾") }
-                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                        for(action in observation.legalAuctionActions.sortedBy{if(it==AuctionAction.Pass)0 else if(it==AuctionAction.Misere)1 else 2})
-                            DropdownMenuItem(text={Text(bidLabel(action))},onClick={expanded=false;act(0,DealAction.Auction(action))})
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Button(onClick={act(0,DealAction.Auction(AuctionAction.Pass))}) { Text("Пас") }
+                        Button(onClick={expanded=true}) { Text("Заявка") }
                     }
+                    if(expanded) ContractGrid(observation.legalAuctionActions.filterIsInstance<AuctionAction.Bid>().map{it.contract},
+                        AuctionAction.Misere in observation.legalAuctionActions, onDismiss={expanded=false}, onPass={expanded=false;act(0,DealAction.Auction(AuctionAction.Pass))},
+                        onMisere={expanded=false;act(0,DealAction.Auction(AuctionAction.Misere))},
+                        onBid={expanded=false;act(0,DealAction.Auction(AuctionAction.Bid(it)))})
                 }
                 GamePhase.DISCARD -> if(ordering) {
                     Text("Снос: ${discard.size}/2",color=ink,fontSize=13.sp)
                     if(discard.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text("Снос:",color=ink,fontSize=12.sp)
+                        Text("Снос:",color=ink,fontSize=14.sp)
                         for(card in discard) {
                             if(textMode) Text(cardLabel(card),color=ink,modifier=Modifier.clickable { selectCard(card) })
                             else TrainingCard(card,true,{selectCard(card)},Modifier.size(48.dp,66.dp).border(2.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)))
@@ -268,7 +274,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         val w=minOf(48.dp,((maxWidth-8.dp)/3).coerceAtLeast(1.dp))
                         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                             for(played in if(collecting) lastCards else observation.trick) Column(Modifier.width(w),horizontalAlignment=Alignment.CenterHorizontally) {
-                                Text(names[played.playerId],color=ink,fontSize=11.sp,maxLines=1)
+                                Text(names[played.playerId],color=ink,fontSize=13.sp,maxLines=1)
                                 if(textMode) Text(cardLabel(played.card),color=ink) else TrainingCard(played.card,true,null,Modifier.size(w,w*1.375f))
                             }
                         }
@@ -288,7 +294,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 for(id in right) Box(Modifier.weight(if(id in openHands)2f else 1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
                     OpponentPanel(id,names[id],observation,counts.getValue(id),openHands[id],myTurn,activeCards,collecting,controller.actingPlayer(),textMode,ink,::bidLabel,::selectCard,recommended,winner)
                 }
-                if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт"+(observation.tricks[observation.dealer]?.let{" • взятки: $it"} ?: ""),color=if(winner==observation.dealer)Color(0xFFE8CE89) else ink,fontSize=11.sp)
+                if(settings.playerCount==4 && observation.dealer!=0) Text(names[observation.dealer]+" • сдаёт"+(observation.tricks[observation.dealer]?.let{" • взятки: $it"} ?: ""),color=if(winner==observation.dealer)Color(0xFFE8CE89) else ink,fontSize=13.sp)
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -314,11 +320,11 @@ private fun OpponentPanel(id:Int,name:String,o:PlayerObservation,count:Int,cards
         Text(name+if(o.dealer==id)" • сдаёт" else "",color=if((!collecting && actor==id) || winner==id) Color(0xFFE8CE89) else ink,fontSize=14.sp)
         val status=if(o.phase==GamePhase.AUCTION || o.phase==GamePhase.DISCARD) o.auctionHistory.lastOrNull{it.first==id}?.let{bidLabel(it.second)}
             else if(o.declarer==id) "Играет" else o.defenseChoices[id]?.let{when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}}
-        if(status!=null) Text(status,color=ink,fontSize=12.sp)
+        if(status!=null) Text(status,color=ink,fontSize=14.sp)
         if(cards!=null) OpenTableHand(cards,if(myTurn && o.turn==id) legal else emptyList(),textMode,ink,recommended,onCard)
-        else if(textMode) Text("Карт: $count",color=ink,fontSize=12.sp)
+        else if(textMode) Text("Карт: $count",color=ink,fontSize=14.sp)
         else ClosedTableHand(count)
-        o.tricks[id]?.let{Text("Взятки: $it",color=ink,fontSize=12.sp)}
+        o.tricks[id]?.let{Text("Взятки: $it",color=ink,fontSize=14.sp)}
     }
 }
 
