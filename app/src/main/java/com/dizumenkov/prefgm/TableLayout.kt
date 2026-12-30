@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.dizumenkov.prefgm.model.*
 
 @Composable
@@ -25,7 +27,7 @@ internal fun TableHand(cards:List<Card>, legal:List<Card>, selected:List<Card> =
                 if(i>0 && sorted[i-1].suit!=card.suit) Spacer(Modifier.width(4.dp))
                 val modifier=Modifier.size(width,width*1.375f).then(if(card in selected) Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else if(card in legal && normalFace) Modifier.border(2.dp,Color(0xFF79B99A),RoundedCornerShape(5.dp)) else Modifier)
                 if(card !in cards) { Spacer(Modifier.size(width,width*1.375f));continue }
-                if(textMode) Box(modifier.clickable(enabled=card in legal){onCard(card)},contentAlignment=Alignment.Center) {
+                if(textMode) Box(modifier.clickable(enabled=card in legal){onCard(card)}.semantics(mergeDescendants=true){contentDescription=cardDescription(card)},contentAlignment=Alignment.Center) {
                     Text((if(card in selected)"✓" else "")+cardLabel(card),color=ink,fontSize=(width.value*0.30f).coerceAtMost(13f).sp,maxLines=1)
                 } else TrainingCard(card,normalFace || card in legal,if(card in legal) ({onCard(card)}) else null,modifier)
             }
@@ -44,7 +46,7 @@ internal fun OpenTableHand(cards:List<Card>, legal:List<Card>, textMode:Boolean,
             for(row in cards.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal})).chunked(columns)) {
                 Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     for(card in row) {
-                        if(textMode) Box(Modifier.size(width,width*1.375f).clickable(enabled=card in legal){onCard(card)},contentAlignment=Alignment.Center) {
+                        if(textMode) Box(Modifier.size(width,width*1.375f).clickable(enabled=card in legal){onCard(card)}.semantics(mergeDescendants=true){contentDescription=cardDescription(card)},contentAlignment=Alignment.Center) {
                             Text(cardLabel(card),color=ink,fontSize=(width.value*0.36f).sp,maxLines=1)
                         } else TrainingCard(card,true,if(card in legal) ({onCard(card)}) else null,Modifier.size(width,width*1.375f).then(if(card==recommended)Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)) else if(card in legal)Modifier.border(2.dp,Color(0xFF79B99A),RoundedCornerShape(5.dp)) else Modifier))
                     }
@@ -56,7 +58,7 @@ internal fun OpenTableHand(cards:List<Card>, legal:List<Card>, textMode:Boolean,
 
 @Composable
 internal fun ClosedTableHand(count:Int) {
-    BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().semantics(mergeDescendants=true){contentDescription="Закрытые карты: $count"},contentAlignment=Alignment.Center) {
     val width=minOf(9.dp,((maxWidth-(count-1).coerceAtLeast(0).dp*2)/count.coerceAtLeast(1)).coerceAtLeast(1.dp))
     Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         repeat(count) { Box(Modifier.size(width,width*2).background(Color(0xFF284A80),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp))) }
@@ -71,7 +73,7 @@ internal fun TableSpeed(speed:Int, onSpeedChange:(Int)->Unit, ink:Color) {
     val labels=listOf("Быстрая","Обычная","Медленная","Ручная")
     Box {
         TextButton(onClick={expanded=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)) {
-            Text(labels[speed.coerceIn(0,3)]+" ▾",color=ink,fontSize=12.sp,maxLines=1)
+            Text(labels[speed.coerceIn(0,3)]+" ▾",color=ink,fontSize=14.sp,maxLines=1)
         }
         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
             for((index,label) in labels.withIndex()) {
@@ -86,7 +88,7 @@ internal fun TableSpeed(speed:Int, onSpeedChange:(Int)->Unit, ink:Color) {
 internal fun ContinueSlot(visible:Boolean,onContinue:()->Unit) {
     val gold=Color(0xFFE8CE89)
     Box(Modifier.width(82.dp).height(66.dp),contentAlignment=Alignment.Center) {
-        if(visible) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable(onClick=onContinue),
+        if(visible) Column(Modifier.fillMaxWidth().height(60.dp).border(1.5.dp,gold,RoundedCornerShape(9.dp)).clickable(onClick=onContinue).semantics{contentDescription="Продолжить"},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             androidx.compose.foundation.Canvas(Modifier.size(23.dp)) {
                 val path=androidx.compose.ui.graphics.Path().apply {
@@ -95,7 +97,7 @@ internal fun ContinueSlot(visible:Boolean,onContinue:()->Unit) {
                 drawPath(path,gold)
                 drawPath(path,gold,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.5.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
             }
-            Text("Продолжить",color=gold,fontSize=9.sp,maxLines=1)
+            Text("Продолжить",color=gold,fontSize=11.sp,maxLines=1)
         }
     }
 }
