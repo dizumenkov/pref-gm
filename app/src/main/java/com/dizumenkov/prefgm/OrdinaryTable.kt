@@ -252,7 +252,9 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }) { Text("Заказать") }
                     }
                 }
-                GamePhase.WHISTING -> if(myTurn) {
+                GamePhase.WHISTING -> {
+                    Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "",color=Color(0xFFE8CE89),fontSize=18.sp)
+                    if(myTurn) {
                     var expanded by remember { mutableStateOf(false) }
                     Button(onClick={expanded=true}) { Text("Защита ▾") }
                     DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
@@ -268,6 +270,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         }
                     }
                 }
+                    }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=Color(0xFFE8CE89),fontSize=18.sp)
                     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
@@ -298,7 +301,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("Вы"+(observation.tricks[0]?.let{" • взятки: $it"} ?: "")+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn || winner==0) Color(0xFFE8CE89) else ink,fontSize=13.sp)
+            Text("Вы"+(if(observation.declarer==0 && observation.phase !in listOf(GamePhase.AUCTION,GamePhase.DISCARD)) " • "+(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "") else "")+(observation.tricks[0]?.let{" • взятки: $it"} ?: "")+if(observation.dealer==0)" • сдаёте" else "",color=if(myTurn || winner==0) Color(0xFFE8CE89) else ink,fontSize=13.sp)
             Spacer(Modifier.weight(1f))
 
         }
@@ -319,7 +322,7 @@ private fun OpponentPanel(id:Int,name:String,o:PlayerObservation,count:Int,cards
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
         Text(name+if(o.dealer==id)" • сдаёт" else "",color=if((!collecting && actor==id) || winner==id) Color(0xFFE8CE89) else ink,fontSize=14.sp)
         val status=if(o.phase==GamePhase.AUCTION || o.phase==GamePhase.DISCARD) o.auctionHistory.lastOrNull{it.first==id}?.let{bidLabel(it.second)}
-            else if(o.declarer==id) "Играет" else o.defenseChoices[id]?.let{when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}}
+            else if(o.declarer==id) "Играет "+(o.contract?.let{contractLabel(it)} ?: if(o.misere)"мизер" else "") else o.defenseChoices[id]?.let{when(it){DefenseChoice.WHIST->"Вист";DefenseChoice.PASS->"Пас";DefenseChoice.HALF_WHIST->"Полвиста"}}
         if(status!=null) Text(status,color=ink,fontSize=14.sp)
         if(cards!=null) OpenTableHand(cards,if(myTurn && o.turn==id) legal else emptyList(),textMode,ink,recommended,onCard)
         else if(textMode) Text("Карт: $count",color=ink,fontSize=14.sp)
