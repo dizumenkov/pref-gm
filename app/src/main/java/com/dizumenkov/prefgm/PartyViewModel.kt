@@ -13,7 +13,7 @@ internal class PartyViewModel(application:Application):AndroidViewModel(applicat
     val saveError = mutableStateOf(false)
     val saving = mutableStateOf(false)
     val failedCheckpoint = mutableStateOf<PartySave?>(null)
-    val recoveryError = mutableStateOf(store.hasCheckpoint() && savedParty==null)
+    val recoveryError = mutableStateOf(store.hasCheckpoint() && savedParty.value==null)
     val confirmReplace = mutableStateOf(false)
     val screen = mutableStateOf("menu")
     val returnScreen = mutableStateOf("menu")
