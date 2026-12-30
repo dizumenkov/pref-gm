@@ -42,23 +42,23 @@ internal fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, onBack: () -> Unit) {
-    var dealer by remember { mutableStateOf(2) }
-    var round by remember { mutableStateOf(1) }
-    var state by remember { mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS)) }
-    var undoState by remember { mutableStateOf<LowTrickPlay?>(null) }
-    var hint by remember { mutableStateOf<RaspassHint?>(null) }
-    var recommended by remember { mutableStateOf<Card?>(null) }
-    var hintRequested by remember { mutableStateOf(false) }
-    var collecting by remember { mutableStateOf(false) }
-    var lastTrick by remember { mutableStateOf("") }
-    var history by remember { mutableStateOf(emptyList<List<PlayedCard>>()) }
-    var lastCards by remember { mutableStateOf(emptyList<PlayedCard>()) }
-    var showStats by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf(emptyList<Map<Int,Int>>()) }
-    var totals by remember { mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L)) }
+internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, training:TrainingState, onBack: () -> Unit) {
+    var dealer by training.dealer
+    var round by training.round
+    var state by training.state
+    var undoState by training.undoState
+    var hint by training.hint
+    var recommended by training.recommended
+    var hintRequested by training.hintRequested
+    var collecting by training.collecting
+    var lastTrick by training.lastTrick
+    var history by training.history
+    var lastCards by training.lastCards
+    var showStats by training.showStats
+    var results by training.results
+    var totals by training.totals
     val names = seatNames(bots)
-    val handSlots=remember(round){state.hands.getValue(0)}
+    val handSlots=training.handSlots
     fun move(card: Card) {
         hint = null; hintRequested=false; recommended=null
         val old = state
@@ -190,6 +190,7 @@ fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, t
     fun nextRound() {
         dealer=Dealer.nextDealer(dealer,3);round++;lastTrick="";lastCards=emptyList();history=emptyList();undoState=null
         state=LowTrickPlay.raspass(Dealer.deal(3,dealer),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS)
+        training.handSlots=state.hands.getValue(0)
     }
     Column(Modifier.fillMaxSize().background(bg,RoundedCornerShape(12.dp)).padding(6.dp)) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -259,4 +260,22 @@ internal fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, 
         Text(suit,Modifier.align(Alignment.Center),color=ink,fontSize=suitSize.sp,lineHeight=suitSize.sp,maxLines=1)
         Text(rank,Modifier.align(Alignment.BottomEnd).padding((w*0.08f).dp),color=ink,fontSize=(rankSize*0.85f).sp,lineHeight=rankSize.sp,maxLines=1)
     }
+}
+
+internal class TrainingState(useTalon:Boolean) {
+    val dealer=mutableStateOf(2)
+    val round=mutableStateOf(1)
+    val state=mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer.value),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS))
+    val undoState=mutableStateOf<LowTrickPlay?>(null)
+    val hint=mutableStateOf<RaspassHint?>(null)
+    val recommended=mutableStateOf<Card?>(null)
+    val hintRequested=mutableStateOf(false)
+    val collecting=mutableStateOf(false)
+    val lastTrick=mutableStateOf("")
+    val history=mutableStateOf(emptyList<List<PlayedCard>>())
+    val lastCards=mutableStateOf(emptyList<PlayedCard>())
+    val showStats=mutableStateOf(false)
+    val results=mutableStateOf(emptyList<Map<Int,Int>>())
+    val totals=mutableStateOf(mapOf(0 to 0L,1 to 0L,2 to 0L))
+    var handSlots=state.value.hands.getValue(0)
 }
