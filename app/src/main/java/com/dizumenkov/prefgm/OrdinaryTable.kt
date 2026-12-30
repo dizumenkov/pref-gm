@@ -107,7 +107,6 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             discard=if(card in discard) discard-card else if(discard.size<2) discard+card else discard
         } else if(myTurn && card in activeCards) act(0,DealAction.Play(card))
     }
-    fun contractLabel(c:Contract):String = c.tricks.toString()+when(c.strain){Strain.SPADES->"♠";Strain.CLUBS->"♣";Strain.DIAMONDS->"♦";Strain.HEARTS->"♥";Strain.NO_TRUMP->"БК"}
     fun bidLabel(a:AuctionAction):String=when(a){AuctionAction.Pass->"Пас";AuctionAction.Misere->"Мизер";is AuctionAction.Bid->contractLabel(a.contract)}
 
     val names=seatNames(settings.opponents)
@@ -324,7 +323,7 @@ private fun OpponentPanel(id:Int,name:String,o:PlayerObservation,count:Int,cards
 }
 
 private fun preferOpen(hand:List<Card>,contract:Contract?,bot:BotSettings):Boolean =
-    contract!=null && (ContractBot.defenseStrength(hand,contract)<2.5 || bot.riskLevel<45)
+    contract!=null && ContractBot.preferOpen(hand,contract,bot.riskLevel)
 
 private fun recommendDefense(hand:List<Card>,contract:Contract?,legal:List<DefenseChoice>,bot:BotSettings,returning:Boolean):DefenseChoice {
     require(legal.isNotEmpty())
