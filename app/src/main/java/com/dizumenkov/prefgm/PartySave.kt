@@ -27,7 +27,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
         }.toString()
     }
     companion object {
-        fun decode(raw:String?):PartySave? = runCatching {
+        fun decode(raw:String?,allowEmpty:Boolean=false):PartySave? = runCatching {
             val j=JSONObject(requireNotNull(raw));require(j.getInt("version")==1)
             val bots=j.getJSONArray("bots")
             val settings=GameSettings(GameVariant.valueOf(j.getString("variant")),j.getInt("count"),j.getInt("limit"),
@@ -44,7 +44,7 @@ internal data class PartySave(val settings:GameSettings,val policy:SessionScoreP
                     else -> error("Unknown result")
                 }
             }
-            val dealer=j.getInt("dealer");require(dealer in 0 until settings.playerCount && results.isNotEmpty())
+            val dealer=j.getInt("dealer");require(dealer in 0 until settings.playerCount && (allowEmpty || results.isNotEmpty()))
             SessionScoring.preview(settings,results,policy)
             PartySave(settings,policy,results,dealer)
         }.getOrNull()
