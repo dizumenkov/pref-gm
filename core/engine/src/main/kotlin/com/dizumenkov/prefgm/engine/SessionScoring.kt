@@ -43,7 +43,7 @@ object SessionScoring {
                             val total=Math.multiplyExact(n,5)
                             winners.forEachIndexed{i,winner->change(winner,against=id,whists=total/winners.size+if(i<total%winners.size)1 else 0)}
                         }
-                        for(id in 0 until settings.playerCount) if((tricks[id] ?: 0)==0)change(id,pool=1)
+                        for((id,n) in tricks) if(n==0)change(id,pool=1)
                     } else {
                         RaspassScoring.mountain(tricks,consecutive,policy.raspass).forEach { (id,n)->change(id,mountain=n) }
                         if(policy.rulesRevision>=2) for((id,n) in tricks)if(n==0)change(id,pool=Math.multiplyExact(policy.raspass.price(consecutive),multiplier))
