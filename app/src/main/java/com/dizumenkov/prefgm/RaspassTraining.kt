@@ -43,6 +43,7 @@ internal fun cardLabel(c: Card): String =
 
 @Composable
 internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, training:TrainingState, onBack: () -> Unit) {
+    var journal by training.journal
     var dealer by training.dealer
     var round by training.round
     var state by training.state
@@ -58,6 +59,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
     var results by training.results
     var totals by training.totals
     val names = seatNames(bots)
+    if(journal) RoundJournal(names,emptyList(),history.lastOrNull().orEmpty(),state.lastWinner,onDismiss={journal=false})
     val handSlots=training.handSlots
     fun move(card: Card) {
         hint = null; hintRequested=false; recommended=null
@@ -84,8 +86,8 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
         hint = null; recommended=null;hintRequested=false
         state = previous
     }
-    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay,paused) {
-        if (showStats || paused) return@LaunchedEffect
+    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay,paused,journal) {
+        if (showStats || paused || journal) return@LaunchedEffect
         if (collecting) {
             if (trickDelay != null) {
                 delay(trickDelay)
@@ -107,7 +109,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
             if(state===pending && !collecting && !showStats) move(card)
         }
     }
-    val legal = if (!collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
+    val legal = if (!journal && !paused && !collecting && !state.complete && state.turn == 0) state.legalCards() else emptyList()
     fun requestHint() {
         if (useHints && !collecting && !state.complete && state.turn == 0) {
             hintRequested=true
@@ -194,9 +196,10 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
     }
     Column(Modifier.fillMaxSize().background(bg,RoundedCornerShape(12.dp)).padding(6.dp)) {
         Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Распасы №$round • цена ${policy.price(round)}",Modifier.weight(1f),color=ink,fontSize=12.sp,maxLines=2)
+            Text("Распасы №$round • цена ${policy.price(round)}",Modifier.weight(1f),color=ink,fontSize=14.sp,maxLines=2)
             if(undoState!=null) TextButton(onClick={undoMove()}) { Text("Отмена",color=ink) }
             if(useHints) TextButton(onClick={requestHint()},enabled=legal.isNotEmpty() && hint==null && !hintRequested) { Text(if(hintRequested)"Анализ…" else "Совет",color=ink) }
+            TextButton(onClick={journal=true},contentPadding=PaddingValues(horizontal=4.dp)){Text("Журнал",color=ink)}
             TextButton(onClick={showStats=true}) { Text("Статистика",color=ink) }
             TableSpeed(speed,onSpeedChange,ink)
             TextButton(onClick=onBack) { Text("Выход",color=ink) }
@@ -205,20 +208,20 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
             @Composable fun Side(id:Int) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(names[id]+if(dealer==id)" • сдаёт" else "",color=if((!collecting && !state.complete && state.turn==id) || (collecting && state.lastWinner==id))gold else ink,fontSize=14.sp)
-                    if(textMode) Text("Карт: ${state.hands.getValue(id).size}",color=ink,fontSize=12.sp) else ClosedTableHand(state.hands.getValue(id).size)
-                    Text("Взятки: ${state.tricks.getValue(id)}",color=ink,fontSize=12.sp)
-                    Text("Гора: ${totals.getValue(id)}",color=ink,fontSize=12.sp)
+                    if(textMode) Text("Карт: ${state.hands.getValue(id).size}",color=ink,fontSize=14.sp) else ClosedTableHand(state.hands.getValue(id).size)
+                    Text("Взятки: ${state.tricks.getValue(id)}",color=ink,fontSize=14.sp)
+                    Text("Гора: ${totals.getValue(id)}",color=ink,fontSize=14.sp)
                 }
             }
             Box(Modifier.weight(0.30f),contentAlignment=Alignment.Center) { Side(1) }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                 Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp)
-                if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=12.sp)
-                if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=12.sp)}
+                if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=14.sp)
+                if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
                 val shown=if(collecting)lastCards else state.trick
                 if(!state.complete || collecting) Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     for(id in listOf(1,0,2)) Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(names[id],color=ink,fontSize=11.sp)
+                        Text(names[id],color=ink,fontSize=13.sp)
                         val card=shown.firstOrNull{it.playerId==id}?.card
                         if(card!=null) {
                             if(textMode) Text(cardLabel(card),color=ink) else TrainingCard(card,true,null,Modifier.size(48.dp,66.dp))
@@ -226,7 +229,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
                     }
                 }
                 if(state.complete && !collecting) {
-                    Text("Запись в гору: "+RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString(" • "){names[it.key]+" +"+it.value},color=ink,fontSize=12.sp)
+                    Text("Запись в гору: "+RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString(" • "){names[it.key]+" +"+it.value},color=ink,fontSize=14.sp)
                     Button(onClick={nextRound()}) { Text("Следующие распасы") }
                 }
             }
@@ -249,7 +252,7 @@ internal fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, 
     val label=cardLabel(card)
     val action=if(onClick!=null) Modifier.clickable(enabled=enabled,onClick=onClick) else Modifier
     BoxWithConstraints(modifier.background(if(enabled) Color.White else Color(0xFFB4C0B8),shape)
-        .border(1.dp,if(enabled) Color(0xFFDBC58A) else Color(0xFF85968B),shape).then(action)) {
+        .border(1.dp,if(enabled) Color(0xFFDBC58A) else Color(0xFF85968B),shape).then(action).semantics(mergeDescendants=true){contentDescription=cardDescription(card)}) {
         val w=maxWidth.value
         val h=maxHeight.value
         val rank=label.dropLast(1)
@@ -263,6 +266,7 @@ internal fun TrainingCard(card: Card, enabled: Boolean, onClick: (() -> Unit)?, 
 }
 
 internal class TrainingState(useTalon:Boolean) {
+    val journal=mutableStateOf(false)
     val dealer=mutableStateOf(2)
     val round=mutableStateOf(1)
     val state=mutableStateOf(LowTrickPlay.raspass(Dealer.deal(3,dealer.value),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS))
