@@ -115,7 +115,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
             hintRequested=true
         }
     }
-    LaunchedEffect(state,hintRequested,showStats) {
+    LaunchedEffect(state,hintRequested,showStats,journal,paused) {
         if(!hintRequested || showStats || !useHints || legal.isEmpty()) return@LaunchedEffect
         val pending=state
         val publicHistory=history
