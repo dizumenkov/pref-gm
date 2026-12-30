@@ -13,17 +13,19 @@ import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.Settlement
 
 @Composable
-internal fun PoolCalculator(onBack:()->Unit) {
-    var byDeal by remember { mutableStateOf(false) }
-    var count by remember { mutableIntStateOf(3) }
-    val values=remember { mutableStateListOf<String>().apply { repeat(24){add("0")} } }
-    var result by remember { mutableStateOf<ScoreBoard?>(null) }
-    var classic by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+internal fun PoolCalculator(onBack:()->Unit,state:PoolCalculatorState) {
+    var byDeal by state.byDeal
+    var count by state.count
+    val values=state.values
+    var result by state.result
+    var classic by state.classic
+    var error by state.error
     fun reset() { for(i in values.indices) values[i]="0";result=null;error=false }
     fun name(i:Int)="Игрок ${i+1}"
-    val dealState=remember { DealCalculatorState() }
-    if(byDeal) { DealCalculator(onBack={byDeal=false},state=dealState); return }
+    val dealState=state.dealState
+    androidx.activity.compose.BackHandler(byDeal) { byDeal=false }
+    LaunchedEffect(count,values.toList(),classic,byDeal) { state.persist() }
+    if(byDeal) { DealCalculator(onBack={byDeal=false},state=dealState,onSave={state.persist()}); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Калькулятор пульки",style=MaterialTheme.typography.titleLarge)
         TextButton(onClick={byDeal=true}) { Text("Ввод по раздачам") }
@@ -68,5 +70,39 @@ internal fun PoolCalculator(onBack:()->Unit) {
             FilterChip(selected=classic,onClick={classic=!classic},label={Text("Графическая пуля")})
             if(classic) { ClassicPool(board,board.players.map{ name(it.playerId) }) }
         }
+    }
+}
+
+internal class PoolCalculatorState(private val preferences:android.content.SharedPreferences) {
+    val byDeal=mutableStateOf(false)
+    val count=mutableIntStateOf(preferences.getInt("calc_count",3).coerceIn(3,4))
+    val values=mutableStateListOf<String>().apply {
+        val raw=preferences.getString("calc_values","").orEmpty().split(",")
+        repeat(24){i->add(raw.getOrNull(i)?.takeIf{it.length<=9 && it.all(Char::isDigit)} ?: "0")}
+    }
+    val result=mutableStateOf<ScoreBoard?>(null)
+    val classic=mutableStateOf(preferences.getBoolean("calc_classic",false))
+    val error=mutableStateOf(false)
+    val dealState=DealCalculatorState().apply {
+        PartySave.decode(preferences.getString("calc_history",null),allowEmpty=true)?.let { saved ->
+            count.intValue=saved.settings.playerCount
+            variant.value=saved.settings.variant
+            dealer.intValue=saved.nextDealer
+            responsibility.value=saved.policy.responsibility
+            distribution.value=saved.policy.distribution
+            progression.value=saved.policy.raspass.progression
+            price.intValue=saved.policy.raspass.initial
+            cap.intValue=saved.policy.raspass.maximum
+            results.value=saved.results
+        }
+    }
+    fun persist() {
+        val d=dealState
+        val n=d.count.intValue
+        val settings=GameSettings(d.variant.value,n,10,(1 until n).map{BotSettings("Игрок "+(it+1),Difficulty.MEDIUM)})
+        val policy=com.dizumenkov.prefgm.engine.SessionScorePolicy(d.responsibility.value,d.distribution.value,
+            com.dizumenkov.prefgm.scoring.RaspassPolicy(d.price.intValue,d.progression.value,d.cap.intValue),rulesRevision=2)
+        preferences.edit().putInt("calc_count",count.intValue).putString("calc_values",values.joinToString(","))
+            .putBoolean("calc_classic",classic.value).putString("calc_history",PartySave(settings,policy,d.results.value,d.dealer.intValue).encode()).apply()
     }
 }
