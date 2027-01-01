@@ -8,5 +8,6 @@ class ModelsTest {
     }
     @Test fun invalidPlayerCountRejected() {
         assertFailsWith<IllegalArgumentException> { GameSettings(GameVariant.SOCHI, 2, 10, emptyList()) }
+        assertFailsWith<IllegalArgumentException> { GameSettings(GameVariant.SOCHI, 4, 10, List(3){BotSettings("Bot",Difficulty.MEDIUM)}) }
     }
 }

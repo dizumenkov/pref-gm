@@ -35,8 +35,8 @@ class GameControllerTest {
         assertTrue((g.result() as RoundResult.Ordinary).result.conceded)
     }
     @Test fun raspassRoundWithDealer() {
-        val g = GameController(4,3,Random(12))
-        assertTrue(g.observe(3).hand.isEmpty())
+        val g = GameController(3,2,Random(12))
+        assertEquals(10,g.observe(2).hand.size)
         repeat(3) { g.dispatch(requireNotNull(g.turn),DealAction.Auction(AuctionAction.Pass)) }
         repeat(30) { val p = requireNotNull(g.turn); g.dispatch(p,DealAction.Play(g.observe(p).legalCards.first())) }
         assertEquals(10,(g.result() as RoundResult.Raspass).result.tricks.values.sum())

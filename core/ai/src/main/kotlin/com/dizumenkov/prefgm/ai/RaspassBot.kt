@@ -5,9 +5,9 @@ import com.dizumenkov.prefgm.rules.*
 import kotlin.random.Random
 
 object RaspassBot {
-    fun forcedLead(legal:List<Card>,trick:List<PlayedCard>,talon:Card,dealerCompetes:Boolean):Card {
+    fun forcedLead(legal:List<Card>,trick:List<PlayedCard>,talon:Card):Card {
         require(legal.isNotEmpty())
-        val high=(trick.map{it.card}.filter{it.suit==talon.suit}.map{it.rank.ordinal}+if(dealerCompetes)listOf(talon.rank.ordinal) else emptyList()).maxOrNull() ?: -1
+        val high=trick.map{it.card}.filter{it.suit==talon.suit}.maxOfOrNull{it.rank.ordinal} ?: -1
         val losing=legal.filter{it.suit!=talon.suit || it.rank.ordinal<high}
         return if(losing.isNotEmpty())losing.maxBy{it.rank.ordinal} else legal.minBy{it.rank.ordinal}
     }

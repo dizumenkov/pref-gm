@@ -5,12 +5,13 @@ import kotlin.random.Random
 import kotlin.test.*
 
 class AuditRegressionTest {
-    private fun settings(variant:GameVariant,n:Int=3)=GameSettings(variant,n,10,List(n-1){BotSettings("Bot",Difficulty.MEDIUM)})
-    @Test fun rostovInactiveDealerGetsNoPool() {
+    private fun settings(variant:GameVariant)=GameSettings(variant,3,10,List(2){BotSettings("Bot",Difficulty.MEDIUM)})
+    @Test fun rostovZeroTricksGetsPool() {
         val result=RoundResult.Raspass(LowTrickResult(LowTrickMode.RASPASS,null,mapOf(0 to 0,1 to 4,2 to 6)))
-        val board=SessionScoring.preview(settings(GameVariant.ROSTOV,4),listOf(result),SessionScorePolicy(rulesRevision=2))!!
+        val board=SessionScoring.preview(settings(GameVariant.ROSTOV),listOf(result),SessionScorePolicy(rulesRevision=2))!!
         assertEquals(1,board.players[0].pulya)
-        assertEquals(0,board.players[3].pulya)
+        assertEquals(0,board.players[1].pulya)
+        assertEquals(0,board.players[2].pulya)
     }
     @Test fun overbidMisereCanOnlyPass() {
         var a=AuctionState.start(listOf(0,1,2))
@@ -49,9 +50,9 @@ class AuditRegressionTest {
         assertEquals(6,after.players[2].mountain)
         assertEquals(SessionScoring.preview(setting,listOf(result,high),p),after)
     }
-    @Test fun talonFirstTwoAndThirdLeadForThreeAndFour() {
-        for(n in 3..4) {
-            val deal=Dealer.deal(n,n-1,Random(11))
+    @Test fun talonFirstTwoAndThirdLead() {
+        for(dealer in 0..2) {
+            val deal=Dealer.deal(3,dealer,Random(11))
             var play=LowTrickPlay.raspass(deal,RaspassLeadPolicy.FIRST_TWO_TALON_SUITS)
             assertEquals(listOf(deal.talon.first()),play.revealedTalon)
             repeat(2){i->
@@ -69,7 +70,7 @@ class AuditRegressionTest {
             repeat(24){play=play.play(play.turn,play.legalCards().first())}
             assertTrue(play.complete)
             assertEquals(10,play.result().tricks.values.sum())
-            assertEquals(n,play.result().tricks.size)
+            assertEquals(3,play.result().tricks.size)
         }
     }
     @Test fun revisedAidFillsLargestUnfinishedPool() {

@@ -105,7 +105,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
             val publicHistory=history
             val hand=pending.hands.getValue(pending.turn)
             val card=withContext(Dispatchers.Default) {
-                if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,pending.turn,null,null,false,bot,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
+                if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon)) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,pending.turn,null,null,false,bot,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
                     ?: RaspassBot.choose(hand,pending.trick,publicHistory,bot.difficulty)
             }
             if(state===pending && !collecting && !showStats) move(card)
@@ -123,7 +123,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
         val publicHistory=history
         val suggestion=withContext(Dispatchers.Default) {
             val hand=pending.hands.getValue(0)
-            val card=if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,advisorSettings,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
+            val card=if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon)) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,advisorSettings,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
             if(card==null) RaspassAdvisor.advise(hand,pending.trick,publicHistory)
             else {
                 val lead=pending.currentTalon?.suit ?: pending.trick.firstOrNull()?.card?.suit

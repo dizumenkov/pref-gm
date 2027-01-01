@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
@@ -27,9 +28,12 @@ internal fun FixedTrickCards(played:List<com.dizumenkov.prefgm.rules.PlayedCard>
             for(id in listOf(left,0,right)) Column(Modifier.width(w).padding(top=if(id==0) 18.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(names[id],color=ink,fontSize=13.sp,maxLines=1)
                 val card=played.firstOrNull{it.playerId==id}?.card
+                val first=played.firstOrNull()?.playerId==id
+                val highlight=Modifier.border(3.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp))
                 Box(Modifier.size(w,if(textMode) 24.dp else w*1.375f),contentAlignment=Alignment.Center) {
                     if(card!=null) {
-                        if(textMode) Text(cardLabel(card),color=ink) else TrainingCard(card,true,null,Modifier.fillMaxSize())
+                        if(textMode) Text(cardLabel(card),color=if(first) Color(0xFFFFD477) else ink,fontWeight=if(first) FontWeight.Bold else FontWeight.Normal)
+                        else TrainingCard(card,true,null,Modifier.fillMaxSize().then(if(first) highlight else Modifier))
                     }
                 }
             }

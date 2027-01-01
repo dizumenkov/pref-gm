@@ -3,8 +3,8 @@ import com.dizumenkov.prefgm.model.*
 import kotlin.random.Random
 import kotlin.test.*
 class PlayTest {
-    private fun start(players: Int = 3, dealer: Int = 2): PlayState {
-        val deal = Dealer.deal(players, dealer, Random(7))
+    private fun start(dealer: Int = 2): PlayState {
+        val deal = Dealer.deal(3, dealer, Random(7))
         val declarer = deal.hands.keys.first()
         val contract = Contract(6, Strain.SPADES)
         val talon = TalonSelection.take(deal, AuctionOutcome.Winner(declarer, contract))
@@ -14,8 +14,8 @@ class PlayTest {
         return PlayState.start(deal, ordered, defense)
     }
     @Test fun fullDeal() {
-        for (players in 3..4) for (dealer in 0 until players) {
-            var state = start(players, dealer)
+        for (dealer in 0..2) {
+            var state = start(dealer)
             repeat(30) { state = state.play(state.turn, state.legalCards().first()) }
             assertTrue(state.complete)
             assertEquals(10, state.result().tricks.values.sum())

@@ -70,11 +70,7 @@ object SessionScoring {
                     }
                     change(d.declarer,delta.declarer.pulya,delta.declarer.mountain)
                     delta.defenders.forEach { (id,v)->change(id,mountain=v.mountain,against=d.declarer,whists=v.whists) }
-                    if(policy.rulesRevision>=2 && !d.conceded && settings.playerCount==4) {
-                        val under=(d.contract.tricks-d.tricks.getValue(d.declarer)).coerceAtLeast(0)
-                        val dealer=(0 until settings.playerCount).single{it !in d.tricks}
-                        change(dealer,against=d.declarer,whists=Math.multiplyExact(under,compensation))
-                    }
+
                 }
             }
             val next=ScoreBoard(board.players.map { changes[it.playerId] ?: it },board.dealNumber+1)

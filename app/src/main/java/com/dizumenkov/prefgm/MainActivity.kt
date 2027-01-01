@@ -83,7 +83,7 @@ internal fun PrefApp(session:PartyViewModel) {
     var maximum by rememberSaveable { mutableStateOf(preferences.getString("raspass_maximum","100") ?: "100") }
     var progression by rememberSaveable { mutableStateOf(preferences.getString("raspass_progression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
     var variant by rememberSaveable { mutableStateOf(preferences.getString("setup_variant",GameVariant.SOCHI.name) ?: GameVariant.SOCHI.name) }
-    var playerCount by rememberSaveable { mutableStateOf(preferences.getInt("setup_playerCount",3).coerceIn(3,4)) }
+    val playerCount=3
     var poolLimit by rememberSaveable { mutableStateOf(preferences.getString("setup_poolLimit","10") ?: "10") }
     var stalingrad by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_stalingrad",false)) }
     var misereOverbiddable by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_misereOverbiddable",true)) }
@@ -91,7 +91,7 @@ internal fun PrefApp(session:PartyViewModel) {
     val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",defaultBotRisks[i-1]).coerceIn(0,100)) } }
     val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",defaultBotDepths[i-1]).coerceIn(0,100)) } }
     fun botSettings(id:Int)=BotSettings(opponentName(id),Difficulty.entries[when(id){1->bot1;2->bot2;else->bot3}],risks[id-1],depths[id-1])
-    val partyProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..3)add(preferences.getInt("party_profile$id",id).coerceIn(1,3)) } }
+    val partyProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("party_profile$id",id).coerceIn(1,3)) } }
     val trainingProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("training_profile$id",id).coerceIn(1,3)) } }
     var responsibility by rememberSaveable { mutableStateOf(preferences.getString("setup_responsibility",WhistResponsibility.FULL.name) ?: WhistResponsibility.FULL.name) }
     var distribution by rememberSaveable { mutableStateOf(preferences.getString("setup_distribution",WhistDistribution.GREEDY.name) ?: WhistDistribution.GREEDY.name) }
@@ -102,10 +102,10 @@ internal fun PrefApp(session:PartyViewModel) {
     var raspassTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_raspassTalon",false)) }
     var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
     var finishAtLimit by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_finishAtLimit",true)) }
-    LaunchedEffect(variant,playerCount,poolLimit,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
+    LaunchedEffect(variant,poolLimit,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
         preferences.edit()
             .putString("setup_variant",variant)
-            .putInt("setup_playerCount",playerCount)
+            .remove("setup_playerCount").remove("party_profile3")
             .putString("setup_poolLimit",poolLimit)
             .putBoolean("setup_stalingrad",stalingrad)
             .putBoolean("setup_misereOverbiddable",misereOverbiddable)
@@ -188,11 +188,6 @@ internal fun PrefApp(session:PartyViewModel) {
                                             FilterChip(selected=variant==kind.name,onClick={variant=kind.name;responsibility=if(kind==GameVariant.SOCHI)WhistResponsibility.FULL.name else WhistResponsibility.HALF.name;distribution=if(kind==GameVariant.SOCHI)WhistDistribution.GREEDY.name else WhistDistribution.GENTLEMAN.name;if(kind==GameVariant.LENINGRAD)experimentalClosure=false;if(kind==GameVariant.ROSTOV)raspassTalon=false},label={Text(label)})
                                     }
                                 }
-                                SetupOption("Количество игроков","При трёх игроках играют все. При четырёх сдающий пропускает раздачу; сдача переходит по кругу.") {
-                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                        for(n in 3..4) FilterChip(selected=playerCount==n,onClick={playerCount=n},label={Text(n.toString())})
-                                    }
-                                }
                                 SetupOption("Размер пули","Целевое число очков в пуле каждого игрока. Автоматическое завершение можно включить отдельно от помощи.") {
                                     OutlinedTextField(poolLimit,{poolLimit=it},Modifier.fillMaxWidth(),singleLine=true,isError=poolLimit.toIntOrNull()?.let{it<=0} ?: true)
                                 }
@@ -219,7 +214,7 @@ internal fun PrefApp(session:PartyViewModel) {
                             }
                             if(setupTab==3) SetupSection("Распасы") {
                                 if(variant==GameVariant.ROSTOV.name) Text("Ростовка: 5 вистов за взятку, без прогрессии и открытия прикупа.") else {
-                                SetupOption("Первые ходы по прикупу","В первых двух взятках масть задаёт открываемая карта прикупа. При четырёх игроках сдающий может взять взятку картой прикупа. Третий ход делает первая рука.") { Switch(checked=raspassTalon,onCheckedChange={raspassTalon=it}) }
+                                SetupOption("Первые ходы по прикупу","В первых двух взятках масть задаёт открываемая карта прикупа. Третий ход делает первая рука.") { Switch(checked=raspassTalon,onCheckedChange={raspassTalon=it}) }
                                 SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for((v,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
@@ -256,7 +251,7 @@ internal fun PrefApp(session:PartyViewModel) {
                         val limit=poolLimit.toIntOrNull()
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
-                                    partyProfiles.take(playerCount-1).map{botSettings(it)},stalingrad,misereOverbiddable,raspassTalon && variant!=GameVariant.ROSTOV.name)
+                                    partyProfiles.map{botSettings(it)},stalingrad,misereOverbiddable,raspassTalon && variant!=GameVariant.ROSTOV.name)
                                 scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=2)
                                 finished=false
                                 results=emptyList()

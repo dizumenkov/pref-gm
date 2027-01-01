@@ -24,7 +24,7 @@ private fun <T> Choice(label:String, value:T, options:List<T>, format:(T)->Strin
 
 @Composable
 internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()->Unit) {
-    var count by state.count
+    val count=3
     var variant by state.variant
     var dealer by state.dealer
     var declarer by state.declarer
@@ -38,8 +38,8 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
     var cap by state.cap
     var results by state.results
     val taken=state.taken
-    LaunchedEffect(count,variant,dealer,responsibility,distribution,progression,price,cap,results) { onSave() }
-    val active=(1..count).map{(dealer+it)%count}.filter{count==3 || it!=dealer}
+    LaunchedEffect(variant,dealer,responsibility,distribution,progression,price,cap,results) { onSave() }
+    val active=(1..count).map{(dealer+it)%count}
     val player=declarer.takeIf{it in active} ?: active.first()
     val defenders=active.filter{it!=player}
     val conceded=kind==0 && defense>=3
@@ -52,7 +52,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
         Text("Предварительные правила счёта, без закрытия пули и помощи.")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             TextButton(onClick=onBack){Text("Назад")}
-            for(n in 3..4) FilterChip(selected=count==n,enabled=results.isEmpty(),onClick={count=n;dealer=0;declarer=0},label={Text("$n игрока")})
+
             if(results.isEmpty()) Choice("Вид",variant,GameVariant.entries,{when(it){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}},{variant=it;responsibility=if(it==GameVariant.SOCHI)WhistResponsibility.FULL else WhistResponsibility.HALF;distribution=if(it==GameVariant.SOCHI)WhistDistribution.GREEDY else WhistDistribution.GENTLEMAN})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -108,7 +108,6 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
 }
 
 internal class DealCalculatorState {
-    val count=mutableIntStateOf(3)
     val variant=mutableStateOf(GameVariant.SOCHI)
     val dealer=mutableIntStateOf(0)
     val declarer=mutableIntStateOf(0)
@@ -121,5 +120,5 @@ internal class DealCalculatorState {
     val price=mutableIntStateOf(1)
     val cap=mutableIntStateOf(100)
     val results=mutableStateOf(emptyList<RoundResult>())
-    val taken=mutableStateListOf(0,0,0,0)
+    val taken=mutableStateListOf(0,0,0)
 }

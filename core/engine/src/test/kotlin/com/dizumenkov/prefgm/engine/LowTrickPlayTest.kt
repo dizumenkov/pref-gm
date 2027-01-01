@@ -3,8 +3,8 @@ import kotlin.test.*
 import kotlin.random.Random
 class LowTrickPlayTest {
     @Test fun raspassFullDeal() {
-        for (n in 3..4) for (d in 0 until n) {
-            var s = LowTrickPlay.raspass(Dealer.deal(n,d,Random(9)), RaspassLeadPolicy.WINNER_LEADS)
+        for (d in 0..2) {
+            var s = LowTrickPlay.raspass(Dealer.deal(3,d,Random(9)), RaspassLeadPolicy.WINNER_LEADS)
             repeat(30) { s = s.play(s.turn,s.legalCards().first()) }
             assertTrue(s.complete)
             assertEquals(10,s.result().tricks.values.sum())

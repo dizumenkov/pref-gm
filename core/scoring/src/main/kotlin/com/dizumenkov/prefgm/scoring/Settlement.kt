@@ -22,7 +22,7 @@ object Settlement {
         val players = board.players
         val n = players.size
         val ids = players.map { it.playerId }.toSet()
-        require(n in 3..4 && ids.size == n && board.dealNumber >= 0)
+        require(n == 3 && ids == setOf(0,1,2) && board.dealNumber >= 0)
         require(players.all { p -> p.pulya >= 0 && p.mountain >= 0 &&
             p.whists.all { (target, value) -> target in ids && target != p.playerId && value >= 0 } })
         val net = players.associate { p -> p.playerId to

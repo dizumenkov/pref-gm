@@ -24,7 +24,7 @@ internal fun ClassicPool(board: ScoreBoard, names:List<String> = board.players.m
         val margin=10.dp.toPx()
         val w=size.width-2*margin
         val h=size.height-2*margin
-        if(n !in 3..4 || w<=0f || h<=0f) return@Canvas
+        if(n != 3 || w<=0f || h<=0f) return@Canvas
         fun at(x:Float,y:Float)=Offset(margin+w*x,margin+h*y)
         fun line(x1:Float,y1:Float,x2:Float,y2:Float) {
             drawLine(ink,at(x1,y1),at(x2,y2),1.dp.toPx())
@@ -45,41 +45,38 @@ internal fun ClassicPool(board: ScoreBoard, names:List<String> = board.players.m
         drawRect(paper,at(0f,0f),Size(w,h))
         drawRect(ink,at(0f,0f),Size(w,h),style=Stroke(1.dp.toPx()))
         // Three-seat sheet is the traditional U-shaped sheet rotated so the human is at the bottom.
-        // Four-seat sheet has a closed set of concentric rectangles.
+
         for(d in listOf(.16f,.32f)) {
-            line(d,if(n==3)0f else d,d,1f-d)
+            line(d,0f,d,1f-d)
             line(d,1f-d,1f-d,1f-d)
-            line(1f-d,1f-d,1f-d,if(n==3)0f else d)
-            if(n==4) line(d,d,1f-d,d)
+            line(1f-d,1f-d,1f-d,0f)
+
         }
         line(0f,1f,.5f,.5f)
         line(1f,1f,.5f,.5f)
-        if(n==4) {
-            line(0f,0f,.5f,.5f)
-            line(1f,0f,.5f,.5f)
-        } else line(.5f,0f,.5f,.5f)
+        line(.5f,0f,.5f,.5f)
 
         // Divide the outer whist strip into one cell per opposing seat.
-        val splits=if(n==3) listOf(.5f) else listOf(.39f,.61f)
+        val splits=listOf(.5f)
         for(t in splits) {
             line(0f,t,.16f,t)
             line(.84f,t,1f,t)
             line(t,.84f,t,1f)
-            if(n==4) line(t,0f,t,.16f)
+
         }
         fun seat(index:Int,side:String) {
             val player=players[index]
             val name=names[player.playerId]
             val others=players.filter { it.playerId!=player.playerId }
-            val positions=if(n==3) listOf(.29f,.71f) else listOf(.25f,.5f,.75f)
+            val positions=listOf(.29f,.71f)
             when(side) {
                 "left" -> {
-                    label(name,.39f,if(n==3).32f else .45f,.15f,.11f,true)
+                    label(name,.39f,.32f,.15f,.11f,true)
                     label("П: ${player.pulya}",.385f,.55f,.12f,.10f)
                     label("Г: ${player.mountain}",.24f,.5f,.15f,.13f)
                 }
                 "right" -> {
-                    label(name,.61f,if(n==3).32f else .5f,.15f,.11f,true)
+                    label(name,.61f,.32f,.15f,.11f,true)
                     label("П: ${player.pulya}",.615f,.55f,.12f,.10f)
                     label("Г: ${player.mountain}",.76f,.5f,.15f,.13f)
                 }
@@ -88,11 +85,7 @@ internal fun ClassicPool(board: ScoreBoard, names:List<String> = board.players.m
                     label("П: ${player.pulya}",.5f,.66f,.18f,.07f)
                     label("Г: ${player.mountain}",.5f,.79f,.40f,.08f)
                 }
-                "top" -> {
-                    label(name,.5f,.38f,.24f,.11f,true)
-                    label("П: ${player.pulya}",.5f,.34f,.18f,.07f)
-                    label("Г: ${player.mountain}",.5f,.21f,.40f,.08f)
-                }
+
             }
             for((j,other) in others.withIndex()) {
                 val value="${names[other.playerId]}: ${player.whists[other.playerId] ?: 0}"
@@ -100,15 +93,15 @@ internal fun ClassicPool(board: ScoreBoard, names:List<String> = board.players.m
                 when(side) {
                     "left" -> label(value,.08f,t,.155f,.12f)
                     "right" -> label(value,.92f,t,.155f,.12f)
-                    "bottom" -> label(value,t,.92f,if(n==3).36f else .21f,.13f)
-                    "top" -> label(value,t,.08f,.21f,.13f)
+                    "bottom" -> label(value,t,.92f,.36f,.13f)
+
                 }
             }
         }
         seat(0,"bottom")
         seat(1,"left")
         seat(2,"right")
-        if(n==4) seat(3,"top")
+
         val center=at(.5f,.5f)
         val radius=minOf(13.dp.toPx(),h*.055f,w*.035f)
         drawCircle(paper,radius,center)

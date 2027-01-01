@@ -126,7 +126,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 require(phase == GamePhase.DISCARD)
                 val hand = requireNotNull(selection).finish(action.discard,action.contract)
                 ordered = hand
-                defense = DefenseState(player,(1 until players).map{(player+it)%players}.filter{it in deal.hands})
+                defense = DefenseState(player,(1 until players).map{(player+it)%players})
                 phase = GamePhase.WHISTING
             }
             is DealAction.OrderMisere -> {
