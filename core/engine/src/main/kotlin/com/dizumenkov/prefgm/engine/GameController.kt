@@ -8,6 +8,7 @@ sealed interface DealAction {
     data class Auction(val action: AuctionAction): DealAction
     data class Order(val discard: List<Card>, val contract: Contract): DealAction
     data class OrderMisere(val discard: List<Card>): DealAction
+    data object Withdraw : DealAction
     data class Defend(val choice: DefenseChoice): DealAction
     data class ChooseOpen(val open: Boolean): DealAction
     data class Play(val card: Card): DealAction
@@ -26,7 +27,7 @@ sealed interface RoundResult {
     data class Raspass(val result: LowTrickResult): RoundResult
     data class Misere(val result: LowTrickResult): RoundResult
 }
-class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false, private val raspassTalon:Boolean=false, minimumLevel:Int=6) {
+class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false, private val raspassTalon:Boolean=false, minimumLevel:Int=6, private val tenCheck:Boolean=false, private val allowWithdraw:Boolean=false, private val talonPremium:Boolean=false, private val firstMoveClosed:Boolean=false, private val returnHighWhist:Boolean=false) {
     private val deal = Dealer.deal(players, dealer, random)
     private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable, minimumLevel)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
@@ -42,9 +43,12 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     private var openDefense = false
     fun awaitingDefenseMode(): Boolean = chooseOpen
     fun isOpenDefense(): Boolean = openDefense
+    fun isTenCheck():Boolean = tenCheck && ordered?.contract?.tricks==10
+    fun canWithdraw():Boolean=allowWithdraw && phase==GamePhase.DISCARD && selection!=null
+    private fun premiumUnits():Int=if(talonPremium) com.dizumenkov.prefgm.scoring.SochiScoring.talonPremiumUnits(deal.talon) else 0
     private fun whister(): Int? = defense?.choices?.entries?.singleOrNull { it.value==DefenseChoice.WHIST }?.key
     fun actingPlayer(): Int? = if(openDefense && phase==GamePhase.PLAYING && defense?.choices?.get(turn)==DefenseChoice.PASS) whister() else turn
-    fun openHands(): Map<Int,List<Card>> = if(openDefense) play?.hands.orEmpty().filterKeys { it != ordered?.playerId }.mapValues { it.value.toList() } else emptyMap()
+    fun openHands(): Map<Int,List<Card>> = if(openDefense && !(firstMoveClosed && play?.completedTricks?.isEmpty()==true && play?.trick?.isEmpty()==true && play?.turn==ordered?.playerId)) play?.hands.orEmpty().filterKeys { it != ordered?.playerId }.mapValues { it.value.toList() } else emptyMap()
     fun awaitingReturnWhist(): Boolean = returnWhist
     fun legalDefenseChoices(): List<DefenseChoice> {
         if(phase != GamePhase.WHISTING || chooseOpen) return emptyList()
@@ -127,7 +131,19 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 val hand = requireNotNull(selection).finish(action.discard,action.contract)
                 ordered = hand
                 defense = DefenseState(player,(1 until players).map{(player+it)%players})
-                phase = GamePhase.WHISTING
+                if(isTenCheck()) {
+                    val d=requireNotNull(defense)
+                    defense=d.choose(d.defenders[0],DefenseChoice.WHIST).choose(d.defenders[1],DefenseChoice.WHIST)
+                    openDefense=true
+                    play=PlayState.start(deal,hand,requireNotNull(defense))
+                    phase=GamePhase.PLAYING
+                } else phase = GamePhase.WHISTING
+            }
+            DealAction.Withdraw -> {
+                require(canWithdraw())
+                val s=requireNotNull(selection)
+                conceded=DealResult(s.playerId,s.minimum,emptyMap(),withdrawn=true)
+                phase=GamePhase.DEAL_COMPLETED
             }
             is DealAction.OrderMisere -> {
                 require(phase == GamePhase.DISCARD && player == miserePlayer)
@@ -139,6 +155,7 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 require(phase == GamePhase.WHISTING)
                 require(action.choice in legalDefenseChoices())
                 val previous=requireNotNull(defense)
+                val wasReturning=returnWhist
                 val next=if(returnWhist) {
                     returnWhist=false
                     if(action.choice==DefenseChoice.WHIST) previous.copy(choices=mapOf(previous.defenders.first() to DefenseChoice.WHIST,previous.defenders.last() to DefenseChoice.PASS)) else previous
@@ -149,9 +166,12 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                     return
                 }
                 if (next.complete) {
+                    if(returnHighWhist && !wasReturning && requireNotNull(ordered).contract.tricks in 8..9 && next.choices.values.all{it==DefenseChoice.PASS}) {
+                        defense=next;returnWhist=true;return
+                    }
                     if(DefenseChoice.WHIST !in next.choices.values) {
                         val hand=requireNotNull(ordered)
-                        conceded=DealResult(hand.playerId,hand.contract,emptyMap(),next.choices,true)
+                        conceded=DealResult(hand.playerId,hand.contract,emptyMap(),next.choices,true,talonPremiumUnits=premiumUnits())
                         phase=GamePhase.DEAL_COMPLETED
                     } else {
                         if(next.choices.values.count { it==DefenseChoice.WHIST }==1) chooseOpen=true
@@ -173,7 +193,8 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
                 val seat=requireNotNull(turn)
                 require(action.card in (play?.legalCards() ?: low?.legalCards()).orEmpty())
                 undoOwner=null; undoPlay=null; undoLow=null
-                if(before.size<2) { undoOwner=player; undoPlay=play; undoLow=low }
+                val revealsDefense=openDefense && firstMoveClosed && before.isEmpty() && play?.completedTricks?.isEmpty()==true && seat==ordered?.playerId
+                if(before.size<2 && !revealsDefense) { undoOwner=player; undoPlay=play; undoLow=low }
                 if (play != null) {
                     play = play!!.play(requireNotNull(turn),action.card)
                     if (play!!.complete) phase = GamePhase.DEAL_COMPLETED
@@ -188,6 +209,6 @@ class GameController(private val players: Int, dealer: Int, random: Random = Ran
     fun result(): RoundResult {
         check(phase == GamePhase.DEAL_COMPLETED)
         conceded?.let { return RoundResult.Ordinary(it) }
-        return play?.let { RoundResult.Ordinary(it.result().copy(defenseChoices=requireNotNull(defense).choices)) } ?: requireNotNull(low).result().let { if (it.mode == LowTrickMode.MISERE) RoundResult.Misere(it) else RoundResult.Raspass(it) }
+        return play?.let { RoundResult.Ordinary(it.result().copy(defenseChoices=requireNotNull(defense).choices,talonPremiumUnits=premiumUnits())) } ?: requireNotNull(low).result().let { if (it.mode == LowTrickMode.MISERE) RoundResult.Misere(it) else RoundResult.Raspass(it) }
     }
 }

@@ -2,8 +2,8 @@ package com.dizumenkov.prefgm.engine
 import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.rules.*
 
-data class DealResult(val declarer: Int, val contract: Contract, val tricks: Map<Int, Int>, val defenseChoices: Map<Int,DefenseChoice> = emptyMap(), val conceded: Boolean = false) {
-    val made: Boolean get() = conceded || tricks.getValue(declarer) >= contract.tricks
+data class DealResult(val declarer: Int, val contract: Contract, val tricks: Map<Int, Int>, val defenseChoices: Map<Int,DefenseChoice> = emptyMap(), val conceded: Boolean = false, val withdrawn:Boolean=false, val talonPremiumUnits:Int=0) {
+    val made: Boolean get() = !withdrawn && (conceded || tricks.getValue(declarer) >= contract.tricks)
 }
 class PlayState private constructor(
     val order: List<Int>,

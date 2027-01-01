@@ -99,6 +99,13 @@ internal fun PrefApp(session:PartyViewModel) {
     var exitMade by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitMade",false)) }
     var exitWhist by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitWhist",false)) }
     var exitMisere by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitMisere",true)) }
+    var tenCheck by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_tenCheck",true)) }
+    var keepDealer by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_keepDealer",false)) }
+    var zeroExits by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_zeroExits",false)) }
+    var talonPremium by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_talonPremium",false)) }
+    var allowWithdraw by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_allowWithdraw",false)) }
+    var firstMoveClosed by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_firstMoveClosed",false)) }
+    var returnHighWhist by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_returnHighWhist",false)) }
     var highWhist by rememberSaveable { mutableStateOf(preferences.getString("setup_highWhist",HighWhistRule.SECOND.name) ?: HighWhistRule.SECOND.name) }
     var gameRaspassInitial by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassInitial",1)) }
     var gameRaspassMax by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassMax",100)) }
@@ -107,7 +114,7 @@ internal fun PrefApp(session:PartyViewModel) {
     var raspassTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_raspassTalon",false)) }
     var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
     var finishAtLimit by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_finishAtLimit",true)) }
-    LaunchedEffect(variant,poolLimit,exitLevel,exitMade,exitWhist,exitMisere,highWhist,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
+    LaunchedEffect(variant,poolLimit,tenCheck,keepDealer,zeroExits,talonPremium,allowWithdraw,firstMoveClosed,returnHighWhist,exitLevel,exitMade,exitWhist,exitMisere,highWhist,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
         preferences.edit()
             .putString("setup_variant",variant)
             .remove("setup_playerCount").remove("party_profile3")
@@ -119,6 +126,10 @@ internal fun PrefApp(session:PartyViewModel) {
             .putString("setup_exitLevel",exitLevel).putBoolean("setup_exitMade",exitMade)
             .putBoolean("setup_exitWhist",exitWhist).putBoolean("setup_exitMisere",exitMisere)
             .putString("setup_highWhist",highWhist)
+            .putBoolean("setup_tenCheck",tenCheck).putBoolean("setup_keepDealer",keepDealer)
+            .putBoolean("setup_zeroExits",zeroExits).putBoolean("setup_talonPremium",talonPremium)
+            .putBoolean("setup_allowWithdraw",allowWithdraw).putBoolean("setup_firstMoveClosed",firstMoveClosed)
+            .putBoolean("setup_returnHighWhist",returnHighWhist)
             .putInt("setup_gameRaspassInitial",gameRaspassInitial)
             .putInt("setup_gameRaspassMax",gameRaspassMax)
             .putString("setup_gameRaspassProgression",gameRaspassProgression)
@@ -142,7 +153,7 @@ internal fun PrefApp(session:PartyViewModel) {
     BackHandler(screen != "menu") { back() }
     Scaffold { padding ->
         if(confirmExit) AlertDialog(onDismissRequest={confirmExit=false},title={Text("Выйти из игры?")},text={Text(if(screen=="raspass")"Текущая тренировка и её статистика будут потеряны." else "Незавершённая раздача будет потеряна. Сохраняются только завершённые раздачи.")},confirmButton={TextButton(onClick={confirmExit=false;screen=if(screen=="raspass")"newgame" else "menu"}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Остаться")}})
-        if(recoveryError) AlertDialog(onDismissRequest={recoveryError=false},title={Text("Ошибка восстановления")},text={Text("Сохранение повреждено. Можно попытаться восстановить предыдущую копию.")},confirmButton={TextButton(onClick={
+        if(recoveryError) AlertDialog(onDismissRequest={recoveryError=false},title={Text("Ошибка восстановления")},text={Text("Сохранение повреждено или относится к неподдерживаемой версии. Можно попытаться восстановить предыдущую копию.")},confirmButton={TextButton(onClick={
             val recovered=store.restoreBackup()
             if(recovered!=null)savedParty=recovered else saveError=true
             recoveryError=false
@@ -164,7 +175,7 @@ internal fun PrefApp(session:PartyViewModel) {
                                 val board=SessionScoring.preview(saved.settings,results,scorePolicy)
                                 accumulatedBoard=board
                                 finished=SessionScoring.isFinished(saved.settings,board,scorePolicy)
-                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad,raspassTalon=saved.settings.raspassTalon,minimumLevel=saved.policy.raspassExit.level.minimum(saved.policy.raspassExit.series(results)))
+                                controller=if(finished)null else saved.policy.newController(saved.settings,saved.nextDealer,results)
                                 screen=if(finished)"settlement" else "game"
                                 if(finished)clearCheckpoint()
                             }
@@ -202,6 +213,10 @@ internal fun PrefApp(session:PartyViewModel) {
                             }
                             if(setupTab==1) SetupSection("Правила игры") {
                                 SetupOption("Сталинград (6♠)","При контракте шесть пик оба защитника обязаны вистовать в закрытую.") { Switch(checked=stalingrad,onCheckedChange={stalingrad=it}) }
+                                SetupOption("Десятерная проверяется","При включении защитники автоматически открывают руки и проверяют контракт, без штрафа за отсутствие взяток. Иначе обычное вистование с нормой 1.") { Switch(checked=tenCheck,onCheckedChange={tenCheck=it}) }
+                                SetupOption("Уход без трёх","После прикупа до заказа можно завершить раздачу: три тарифа выигранной заявки в гору, без вистов и выхода из распасов.") { Switch(checked=allowWithdraw,onCheckedChange={allowWithdraw=it}) }
+                                SetupOption("Первый ход в закрытую","При открытой защите первый ход разыгрывающего выполняется до открытия рук защитников.") { Switch(checked=firstMoveClosed,onCheckedChange={firstMoveClosed=it}) }
+                                SetupOption("Пас–пас–вист на 8–9","После двух пасов первый защитник может вернуть вист на восьмерной или девятерной.") { Switch(checked=returnHighWhist,onCheckedChange={returnHighWhist=it}) }
                                 SetupOption("Перебиваемый мизер","Если включено, мизер можно перебить контрактом на девять или десять взяток. Если выключено, мизер не перебивается.") { Switch(checked=misereOverbiddable,onCheckedChange={misereOverbiddable=it}) }
                             }
                             if(setupTab==2) SetupSection("Подсчёт очков") {
@@ -221,6 +236,7 @@ internal fun PrefApp(session:PartyViewModel) {
                                         for(v in WhistDistribution.entries.drop(2)) FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(whistDistributionLabel(v))})
                                     }
                                 }
+                                SetupOption("Премия за прикуп","Туз или марьяж — 10, туз и король одной масти — 20, два туза — 30 вистов. Делятся между вистующими (включая полвиста); без виста и на мизере премии нет. Ленинградская запись удваивается.") { Switch(checked=talonPremium,onCheckedChange={talonPremium=it}) }
                                 SetupOption("Ответственность на 8–9","При недоборе общей нормы: штраф только второму вистующему или обоим по полной норме с учётом выбранной ответственности.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                         for(v in HighWhistRule.entries) FilterChip(selected=highWhist==v.name,onClick={highWhist=v.name},label={Text(if(v==HighWhistRule.SECOND)"Второй" else "Оба")})
@@ -233,6 +249,8 @@ internal fun PrefApp(session:PartyViewModel) {
                                         for(v in RaspassExit.entries) FilterChip(selected=exitLevel==v.name,onClick={exitLevel=v.name},label={Text(when(v){RaspassExit.SIMPLE->"6–6–6";RaspassExit.DIFFICULT->"6–7–7";RaspassExit.HARD->"6–7–8"})})
                                     }
                                 }
+                                SetupOption("Сдача не переходит","После распасов сдаёт тот же игрок; после других раздач сдача переходит по кругу.") { Switch(checked=keepDealer,onCheckedChange={keepDealer=it}) }
+                                SetupOption("Ноль взяток прерывает распасы","Если кто-либо не взял ни одной взятки, следующая серия начинается заново. Текущая раздача оценивается по прежней цене.") { Switch(checked=zeroExits,onCheckedChange={zeroExits=it}) }
                                 SetupOption("Только сыгранная игра","При ремизе серия распасов сохраняется.") { Switch(checked=exitMade,onCheckedChange={exitMade=it}) }
                                 SetupOption("Только вистованная игра","Принятый без розыгрыша контракт не прерывает серию.") { Switch(checked=exitWhist,onCheckedChange={exitWhist=it}) }
                                 SetupOption("Мизер прерывает распасы","Если выключено, мизер не сбрасывает серию. При требовании сыгранной игры пойманный мизер также не сбрасывает её.") { Switch(checked=exitMisere,onCheckedChange={exitMisere=it}) }
@@ -275,12 +293,12 @@ internal fun PrefApp(session:PartyViewModel) {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     partyProfiles.map{botSettings(it)},stalingrad,misereOverbiddable,raspassTalon && variant!=GameVariant.ROSTOV.name)
-                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=3,raspassExit=RaspassExitPolicy(RaspassExit.valueOf(exitLevel),exitMade,exitWhist,exitMisere),highWhist=HighWhistRule.valueOf(highWhist))
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=4,raspassExit=RaspassExitPolicy(RaspassExit.valueOf(exitLevel),exitMade,exitWhist,exitMisere,zeroExits),highWhist=HighWhistRule.valueOf(highWhist),tenCheck=tenCheck,keepRaspassDealer=keepDealer,talonPremium=talonPremium,allowWithdraw=allowWithdraw,firstMoveClosed=firstMoveClosed,returnHighWhist=returnHighWhist)
                                 finished=false
                                 results=emptyList()
                                 accumulatedBoard=ScoreBoard((0 until playerCount).map{PlayerScore(it)})
                                 round=1
-                                controller=GameController(playerCount,playerCount-1,misereOverbiddable=misereOverbiddable,stalingrad=stalingrad,raspassTalon=raspassTalon && variant!=GameVariant.ROSTOV.name)
+                                controller=scorePolicy.newController(requireNotNull(gameSettings),2,results)
                                 screen="game"
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -297,9 +315,9 @@ internal fun PrefApp(session:PartyViewModel) {
                     else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
                         onCompleted={ result -> if(results.size<round) {
                             results=results+result
-                            val consecutive=scorePolicy.raspassExit.series(results)
+                            val consecutive=scorePolicy.raspassExit.priceIndex(results)
                             accumulatedBoard=accumulatedBoard?.let{SessionScoring.append(settings,it,result,consecutive,scorePolicy)} ?: SessionScoring.preview(settings,results,scorePolicy)
-                            val checkpoint=PartySave(settings,scorePolicy,results,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount))
+                            val checkpoint=PartySave(settings,scorePolicy,results,scorePolicy.dealerAfter(current.observe(0).dealer,result))
                             saveCheckpoint(checkpoint)
                         } },
                         onNext={ if(!saving && failedCheckpoint==null && current.phase==GamePhase.DEAL_COMPLETED && results.size==round) {
@@ -307,7 +325,7 @@ internal fun PrefApp(session:PartyViewModel) {
                             if(SessionScoring.isFinished(settings,board,scorePolicy)) {
                                 if(clearCheckpoint()){finished=true;controller=null;screen="settlement"}
                             } else {
-                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon,minimumLevel=scorePolicy.raspassExit.level.minimum(scorePolicy.raspassExit.series(results)))
+                            controller=scorePolicy.newController(settings,scorePolicy.dealerAfter(current.observe(0).dealer,results.last()),results)
                             round++
                             }
                         } },
@@ -351,7 +369,7 @@ internal fun PrefApp(session:PartyViewModel) {
                         for((index,result) in results.withIndex()) {
                             val tricks=when(result){is RoundResult.Ordinary->result.result.tricks;is RoundResult.Misere->result.result.tricks;is RoundResult.Raspass->result.result.tricks}
                             val label=when(result){is RoundResult.Ordinary->contractLabel(result.result.contract);is RoundResult.Misere->"Мизер";is RoundResult.Raspass->"Распасы"}
-                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(partyName(id))+": $n"})
+                            Text("${index+1}. $label • "+(if(result is RoundResult.Ordinary && result.result.withdrawn) "Без трёх" else if(result is RoundResult.Ordinary && result.result.conceded) (if(DefenseChoice.HALF_WHIST in result.result.defenseChoices.values) "Полвиста" else "Оба пас") else "")+tricks.entries.sortedBy{it.key}.joinToString(" | "){(id,n)->(partyName(id))+": $n"})
                         }
                     }
                 }

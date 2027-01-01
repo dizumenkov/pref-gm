@@ -32,7 +32,8 @@ object ContractBot {
         val trumpCards=hand.filter{it.suit==strain.trump}
         val trumps=trumpCards.size
         val trumpHonors=trumpCards.sumOf{when(it.rank){Rank.ACE->1.0;Rank.KING->if(trumps>=2)0.65 else 0.25;Rank.QUEEN->if(trumps>=3)0.3 else 0.0;else->0.0}}
-        val trumpStrength=(trumps*0.60+(trumps-3).coerceAtLeast(0)*0.32+trumpHonors*0.25).coerceAtMost(trumps.toDouble())
+        val topTrumps=(Rank.ACE.ordinal downTo 0).takeWhile{rank->trumpCards.any{it.rank.ordinal==rank}}.size
+        val trumpStrength=maxOf(topTrumps.toDouble(),(trumps*0.60+(trumps-3).coerceAtLeast(0)*0.32+trumpHonors*0.25).coerceAtMost(trumps.toDouble()))
         return (honors-trumpHonors+trumpStrength).coerceIn(0.0,10.0)
     }
     fun bid(hand:List<Card>, contracts:List<Contract>, difficulty:Difficulty,risk:Int=50):Contract? {
@@ -64,7 +65,7 @@ object ContractBot {
         ranks.mapIndexed{i,v->(v-i).coerceAtLeast(0).toDouble()}.sum()
     }
     fun preferOpen(hand:List<Card>,contract:Contract,risk:Int):Boolean {
-        val norm=when(contract.tricks){6->4;7->2;10->0;else->1}
+        val norm=when(contract.tricks){6->4;7->2;else->1}
         val strength=defenseStrength(hand,contract)
         val threshold=norm/2.0+0.55+(50-risk.coerceIn(0,100))/100.0
         return strength<threshold
@@ -92,7 +93,10 @@ object ContractBot {
             for(c in contracts) {
                 val expected=strength(remaining,c.strain)
                 if(c!=base && expected<c.tricks+(50-settings.riskLevel)/100.0)continue
-                val value=expected-c.tricks+(c.tricks-base.tricks)*.35
+                val tariff=(c.tricks-5)*2.0
+                val slack=expected-c.tricks
+                val success=(0.5+slack/3.0).coerceIn(0.0,1.0)
+                val value=tariff*(success-(1-success)*maxOf(1.0,-slack)) + slack*.1
                 if(value>score){score=value;best=Order(c,pair)}
             }
         }

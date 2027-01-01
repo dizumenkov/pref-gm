@@ -10,6 +10,7 @@ internal class CheckpointStore(private val preferences:SharedPreferences) {
     suspend fun save(checkpoint:PartySave):Boolean=withContext(Dispatchers.IO) {
         runCatching {
             val raw=checkpoint.encode()
+            require(PartySave.decode(raw)==checkpoint)
             val previous=preferences.getString("party_checkpoint",null)
             val editor=preferences.edit().putString("party_checkpoint",raw)
             if(PartySave.decode(previous)!=null)editor.putString("party_checkpoint_backup",previous)

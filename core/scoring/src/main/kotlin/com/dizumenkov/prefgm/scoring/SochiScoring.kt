@@ -11,6 +11,16 @@ object SochiScoring {
         (contract.tricks - 5) * 2,
         when (contract.tricks) { 6 -> 4; 7 -> 2; 10 -> if(legacyTen) 1 else 0; else -> 1 }
     )
+    fun talonPremiumUnits(cards:List<Card>):Int {
+        require(cards.size==2 && cards.distinct().size==2)
+        val aces=cards.count{it.rank==Rank.ACE}
+        return when {
+            aces==2 -> 3
+            cards[0].suit==cards[1].suit && cards.map{it.rank}.toSet()==setOf(Rank.ACE,Rank.KING) -> 2
+            aces==1 || (cards[0].suit==cards[1].suit && cards.map{it.rank}.toSet()==setOf(Rank.KING,Rank.QUEEN)) -> 1
+            else -> 0
+        }
+    }
     fun ordinary(contract: Contract, taken: Int): DeclarerDelta {
         require(taken in 0..10)
         val value = tariff(contract).value

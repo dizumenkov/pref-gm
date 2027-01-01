@@ -28,6 +28,7 @@ import com.dizumenkov.prefgm.model.*
 
 @Composable
 internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState,paused:Boolean=false) {
+    var confirmWithdraw by remember(controller){mutableStateOf(false)}
     var journal by tableState.journal
     var viewingTalon by tableState.viewingTalon
     var collecting by tableState.collecting
@@ -152,7 +153,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     if(choosingMode) "Рекомендация: "+(if(preferOpen(o.hand,o.contract,profile))"в открытую" else "в закрытую")+". Оценка предварительная."
                     else {
                         val choice=recommendDefense(o.hand,o.contract,defense,profile,returning)
-                        "Рекомендация: "+when(choice){DefenseChoice.WHIST->if(returning)"Вернуть вист" else "Вист";DefenseChoice.PASS->if(returning)"Подтвердить полвиста" else "Пас";DefenseChoice.HALF_WHIST->"Полвиста"}+". Учтены разрешённые действия и сила руки."
+                        "Рекомендация: "+when(choice){DefenseChoice.WHIST->if(returning)"Вернуть вист" else "Вист";DefenseChoice.PASS->if(returning && DefenseChoice.HALF_WHIST in o.defenseChoices.values)"Подтвердить полвиста" else "Пас";DefenseChoice.HALF_WHIST->"Полвиста"}+". Учтены разрешённые действия и сила руки."
                     }
                 }
                 GamePhase.PLAYING -> {
@@ -167,6 +168,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         }
         hint=advice;recommended=suggestedCard;hintRequested=false
     }
+    if(confirmWithdraw) AlertDialog(onDismissRequest={confirmWithdraw=false},title={Text("Уйти без трёх?")},text={Text("Раздача завершится штрафом в гору за три недобранные взятки по выигранной заявке, без вистов.")},confirmButton={TextButton(onClick={confirmWithdraw=false;act(0,DealAction.Withdraw)}){Text("Уйти")}},dismissButton={TextButton(onClick={confirmWithdraw=false}){Text("Отмена")}})
     if(journal) RoundJournal(names,observation.auctionHistory.map{(id,bid)->names[id]+" — "+bidLabel(bid)},controller.publicTrickHistory().lastOrNull().orEmpty(),controller.lastTrickWinner(),onDismiss={journal=false})
     hint?.let { advice ->
         AlertDialog(onDismissRequest={hint=null},title={Text("Рекомендация ИИ")},
@@ -213,7 +215,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             }
             Text(if(collecting) "Взятку взял: "+(winner?.let{names[it]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp,fontWeight=FontWeight.Bold)
             
-            if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=13.sp)
+            if(controller.isOpenDefense()) Text(if(controller.isTenCheck())"Проверка десятерной" else "Открытый вист",color=ink,fontSize=13.sp)
 
             if(viewingTalon) {
                 // Continue is placed in the lower control row.
@@ -251,6 +253,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                             act(0,if(observation.misere) DealAction.OrderMisere(discard) else DealAction.Order(discard,requireNotNull(contract)))
                         }) { Text("Заказать") }
                     }
+                    if(controller.canWithdraw()) TextButton(onClick={confirmWithdraw=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)){Text("Без трёх",color=ink)}
                 }
                 GamePhase.WHISTING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "",color=Color(0xFFE8CE89),fontSize=18.sp,fontWeight=FontWeight.Bold)
@@ -263,7 +266,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                         } else for(choice in controller.legalDefenseChoices()) {
                             val label=when(choice){
                                 DefenseChoice.WHIST->if(controller.awaitingReturnWhist())"Вернуть вист" else "Вист"
-                                DefenseChoice.PASS->if(controller.awaitingReturnWhist())"Подтвердить полвиста" else "Пас"
+                                DefenseChoice.PASS->if(controller.awaitingReturnWhist() && DefenseChoice.HALF_WHIST in observation.defenseChoices.values)"Подтвердить полвиста" else "Пас"
                                 DefenseChoice.HALF_WHIST->"Полвиста"
                             }
                             DropdownMenuItem(text={Text(label)},onClick={expanded=false;act(0,DealAction.Defend(choice))})
@@ -277,7 +280,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     FixedTrickCards(if(collecting) lastCards else observation.trick,1,2,names,textMode,ink)
                 }
                 GamePhase.DEAL_COMPLETED -> {
-                    Text(if((controller.result() as? RoundResult.Ordinary)?.result?.conceded==true) if((controller.result() as? RoundResult.Ordinary)?.result?.defenseChoices?.containsValue(DefenseChoice.HALF_WHIST)==true) "Полвиста — игра принята" else "Оба пас — игра принята" else "Раздача завершена",color=ink)
+                    Text(if((controller.result() as? RoundResult.Ordinary)?.result?.withdrawn==true) "Уход без трёх" else if((controller.result() as? RoundResult.Ordinary)?.result?.conceded==true) if((controller.result() as? RoundResult.Ordinary)?.result?.defenseChoices?.containsValue(DefenseChoice.HALF_WHIST)==true) "Полвиста — игра принята" else "Оба пас — игра принята" else "Раздача завершена",color=ink)
                     if(!collecting) Button(onClick=onNext) { Text("Следующая раздача") }
                     if(collecting) FixedTrickCards(lastCards,1,2,names,textMode,ink)
                 }
@@ -330,7 +333,7 @@ private fun recommendDefense(hand:List<Card>,contract:Contract?,legal:List<Defen
     if(legal.size==1)return legal.first()
     val c=requireNotNull(contract)
     val strength=ContractBot.defenseStrength(hand,c)
-    val minimum=when(c.tricks){6->4;7->2;10->0;else->1}
+    val minimum=when(c.tricks){6->4;7->2;else->1}
     val threshold=minimum/2.0+(50-bot.riskLevel)/100.0+if(returning)0.25 else 0.0
     return when {
         strength>=threshold && DefenseChoice.WHIST in legal -> DefenseChoice.WHIST
