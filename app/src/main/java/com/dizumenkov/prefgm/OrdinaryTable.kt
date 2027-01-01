@@ -235,7 +235,6 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 GamePhase.DISCARD -> if(ordering) {
                     Text("Снос: ${discard.size}/2",color=ink,fontSize=13.sp)
                     if(discard.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text("Снос:",color=ink,fontSize=14.sp)
                         for(card in discard) {
                             if(textMode) Text(cardLabel(card),color=ink,modifier=Modifier.clickable { selectCard(card) })
                             else TrainingCard(card,true,{selectCard(card)},Modifier.size(48.dp,66.dp).border(2.dp,Color(0xFFFFD477),RoundedCornerShape(5.dp)))
