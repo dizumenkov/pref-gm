@@ -212,7 +212,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
             }
             Text(if(collecting) "Взятку взял: "+(winner?.let{names[it]} ?: "—") else "Ход: "+(observation.turn?.let { names[it] } ?: "—"),color=ink,fontSize=13.sp,fontWeight=FontWeight.Bold)
-            if(!collecting) controller.currentRaspassTalon()?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
+            
             if(controller.isOpenDefense()) Text("Открытый вист",color=ink,fontSize=13.sp)
 
             if(viewingTalon) {
@@ -273,6 +273,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                     }
                 GamePhase.PLAYING -> {
                     Text(observation.contract?.let{contractLabel(it)} ?: if(observation.misere)"Мизер" else "Распасы",color=Color(0xFFE8CE89),fontSize=18.sp,fontWeight=FontWeight.Bold)
+                if(!collecting) controller.currentRaspassTalon()?.let { TrainingCard(it,true,null,Modifier.size(32.dp,44.dp)) }
                     FixedTrickCards(if(collecting) lastCards else observation.trick,1,2,names,textMode,ink)
                 }
                 GamePhase.DEAL_COMPLETED -> {
