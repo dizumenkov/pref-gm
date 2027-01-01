@@ -27,6 +27,6 @@ class AuditAiTest {
     }
     @Test fun forcedSuitChoiceAlwaysLegal() {
         val legal=listOf(Card(Suit.HEARTS,Rank.SEVEN),Card(Suit.HEARTS,Rank.KING))
-        assertTrue(RaspassBot.forcedLead(legal,emptyList(),Card(Suit.HEARTS,Rank.ACE),true) in legal)
+        assertTrue(RaspassBot.forcedLead(legal,emptyList(),Card(Suit.HEARTS,Rank.ACE)) in legal)
     }
 }
