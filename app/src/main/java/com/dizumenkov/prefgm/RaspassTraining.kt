@@ -210,37 +210,29 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
         Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             @Composable fun Side(id:Int) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(names[id]+if(dealer==id)" • сдаёт" else "",color=if((!collecting && !state.complete && state.turn==id) || (collecting && state.lastWinner==id))gold else ink,fontSize=14.sp)
+                    Text(names[id]+if(dealer==id)" • сдаёт" else "",color=if((!collecting && !state.complete && state.turn==id) || (collecting && state.lastWinner==id))gold else ink,fontSize=14.sp,fontWeight=if(activeSeatId==id) FontWeight.Bold else FontWeight.Normal)
                     if(textMode) Text("Карт: ${state.hands.getValue(id).size}",color=ink,fontSize=14.sp) else ClosedTableHand(state.hands.getValue(id).size)
                     Text("Взятки: ${state.tricks.getValue(id)}",color=ink,fontSize=14.sp)
                     Text("Гора: ${totals.getValue(id)}",color=ink,fontSize=14.sp)
                 }
             }
-            Box(Modifier.weight(0.30f).fillMaxHeight().activeSeat(activeSeatId==1),contentAlignment=Alignment.Center) { Side(1) }
+            Box(Modifier.weight(0.30f).fillMaxHeight(),contentAlignment=Alignment.Center) { Side(1) }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                 Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp,fontWeight=FontWeight.Bold)
                 if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=14.sp)
                 if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
                 val shown=if(collecting)lastCards else state.trick
-                if(!state.complete || collecting) Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    for(id in listOf(1,0,2)) Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(names[id],color=ink,fontSize=13.sp)
-                        val card=shown.firstOrNull{it.playerId==id}?.card
-                        if(card!=null) {
-                            if(textMode) Text(cardLabel(card),color=ink) else TrainingCard(card,true,null,Modifier.size(48.dp,66.dp))
-                        } else if(!textMode) Box(Modifier.size(48.dp,66.dp).border(1.dp,Color(0xFF62927B),RoundedCornerShape(5.dp)))
-                    }
-                }
+                if(!state.complete || collecting) FixedTrickCards(shown,1,2,names,textMode,ink)
                 if(state.complete && !collecting) {
                     Text("Запись в гору: "+RaspassScoring.mountain(state.result().tricks,round,policy).entries.joinToString(" • "){names[it.key]+" +"+it.value},color=ink,fontSize=14.sp)
                     Button(onClick={nextRound()}) { Text("Следующие распасы") }
                 }
             }
-            Box(Modifier.weight(0.30f).fillMaxHeight().activeSeat(activeSeatId==2),contentAlignment=Alignment.Center) { Side(2) }
+            Box(Modifier.weight(0.30f).fillMaxHeight(),contentAlignment=Alignment.Center) { Side(2) }
         }
-        Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}"+if(dealer==0)" • сдаёте" else "",color=if(legal.isNotEmpty())gold else ink,fontSize=13.sp)
+        Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}"+if(dealer==0)" • сдаёте" else "",color=if(legal.isNotEmpty())gold else ink,fontSize=13.sp,fontWeight=if(activeSeatId==0) FontWeight.Bold else FontWeight.Normal)
         Row(Modifier.fillMaxWidth().height(66.dp),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).fillMaxHeight().activeSeat(activeSeatId==0),contentAlignment=Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center) {
                 TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,slots=handSlots,onCard={card->if(card in legal)move(card)})
             }
             ContinueSlot(collecting && (showContinue || trickDelay==null)) { collecting=false }
