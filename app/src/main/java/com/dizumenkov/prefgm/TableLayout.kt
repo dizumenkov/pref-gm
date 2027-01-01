@@ -19,9 +19,23 @@ import com.dizumenkov.prefgm.model.*
 internal val advisorSettings = BotSettings("Советник",Difficulty.HARD,50,100)
 internal val handCardOrder = compareBy<Card> { handSuitOrder(it.suit) }.thenByDescending { it.rank.ordinal }
 
-internal fun Modifier.activeSeat(active:Boolean):Modifier =
-    if(active) background(Color(0xFFE8CE89).copy(alpha=0.12f),RoundedCornerShape(8.dp))
-        .border(2.dp,Color(0xFFE8CE89),RoundedCornerShape(8.dp)) else this
+@Composable
+internal fun FixedTrickCards(played:List<com.dizumenkov.prefgm.rules.PlayedCard>,left:Int,right:Int,names:List<String>,textMode:Boolean,ink:Color) {
+    BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+        val w=minOf(48.dp,((maxWidth-8.dp)/3).coerceAtLeast(1.dp))
+        Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Top) {
+            for(id in listOf(left,0,right)) Column(Modifier.width(w).padding(top=if(id==0) 18.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(names[id],color=ink,fontSize=13.sp,maxLines=1)
+                val card=played.firstOrNull{it.playerId==id}?.card
+                Box(Modifier.size(w,if(textMode) 24.dp else w*1.375f),contentAlignment=Alignment.Center) {
+                    if(card!=null) {
+                        if(textMode) Text(cardLabel(card),color=ink) else TrainingCard(card,true,null,Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun TableHand(cards:List<Card>, legal:List<Card>, selected:List<Card> = emptyList(),
