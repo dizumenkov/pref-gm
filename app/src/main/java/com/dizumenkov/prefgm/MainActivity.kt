@@ -31,6 +31,9 @@ import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewModelScope
 
+private val defaultBotRisks = listOf(30,70,20)
+private val defaultBotDepths = listOf(60,50,80)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,8 +88,8 @@ internal fun PrefApp(session:PartyViewModel) {
     var stalingrad by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_stalingrad",false)) }
     var misereOverbiddable by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_misereOverbiddable",true)) }
     var bot3 by remember { mutableStateOf(preferences.getInt("bot3",2).coerceIn(0,2)) }
-    val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",listOf(30,70,50)[i-1]).coerceIn(0,100)) } }
-    val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",listOf(50,50,80)[i-1]).coerceIn(0,100)) } }
+    val risks=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("risk$i",defaultBotRisks[i-1]).coerceIn(0,100)) } }
+    val depths=remember { mutableStateListOf<Int>().apply { for(i in 1..3)add(preferences.getInt("depth$i",defaultBotDepths[i-1]).coerceIn(0,100)) } }
     fun botSettings(id:Int)=BotSettings(opponentName(id),Difficulty.entries[when(id){1->bot1;2->bot2;else->bot3}],risks[id-1],depths[id-1])
     val partyProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..3)add(preferences.getInt("party_profile$id",id).coerceIn(1,3)) } }
     val trainingProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("training_profile$id",id).coerceIn(1,3)) } }
@@ -273,7 +276,7 @@ internal fun PrefApp(session:PartyViewModel) {
                     val settings=gameSettings
                     val current=controller
                     if(finished) { Button(onClick={screen="settlement"}) { Text("Итоги партии") } }
-                    else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(250L,650L,1200L,650L)[speed],listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
+                    else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
                         onCompleted={ result -> if(results.size<round) {
                             results=results+result
                             val consecutive=results.asReversed().takeWhile{it is RoundResult.Raspass}.size
@@ -355,56 +358,74 @@ internal fun PrefApp(session:PartyViewModel) {
                     }
                 }
                 "raspassSetup" -> {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    val start = initial.toIntOrNull()
-                    val cap = maximum.toIntOrNull()
-                    val valid = start != null && cap != null && start in 1..cap && cap <= 100
-                    Text("Распасы — настройки", style = MaterialTheme.typography.titleLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((kind,label) in listOf(RaspassProgression.CONSTANT to "Постоянная", RaspassProgression.ARITHMETIC to "1–2–3", RaspassProgression.GEOMETRIC to "1–2–4")) {
-                            FilterChip(selected = progression == kind.name, onClick = { progression = kind.name }, label = { Text(label) })
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(initial, { initial = it }, Modifier.weight(1f), label = { Text("Начальная цена") }, singleLine = true)
-                        Box(Modifier.weight(1f)) {
-                            var expanded by remember { mutableStateOf(false) }
-                            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Максимальная цена взятки: $maximum")
+                    var setupTab by rememberSaveable { mutableIntStateOf(0) }
+                    val start=initial.toIntOrNull()
+                    val cap=maximum.toIntOrNull()
+                    val valid=start!=null && cap!=null && start in 1..cap && cap<=100
+                    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("Распасы — настройки",style=MaterialTheme.typography.headlineSmall)
+                        ScrollableTabRow(selectedTabIndex=setupTab,edgePadding=0.dp) {
+                            listOf("Правила","Счёт","ИИ").forEachIndexed { index,label ->
+                                Tab(selected=setupTab==index,onClick={setupTab=index},text={Text(label)})
                             }
-                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                for (value in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100)) {
-                                    DropdownMenuItem(text = { Text(value.toString()) }, onClick = {
-                                        maximum = value.toString()
-                                        expanded = false
-                                    }, enabled = start != null && value >= start)
+                        }
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if(setupTab==0) SetupSection("Правила распасов") {
+                                SetupOption("Первые ходы по прикупу","Первые две взятки разыгрываются по масти карты прикупа, третий ход делает первая рука.") {
+                                    Switch(checked=trainingTalon,onCheckedChange={trainingTalon=it;preferences.edit().putBoolean("training_talon",it).apply()})
+                                }
+                            }
+                            if(setupTab==1) SetupSection("Подсчёт очков") {
+                                SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for((kind,label) in listOf(RaspassProgression.CONSTANT to "Постоянная",RaspassProgression.ARITHMETIC to "1–2–3",RaspassProgression.GEOMETRIC to "1–2–4"))
+                                            FilterChip(selected=progression==kind.name,onClick={progression=kind.name},label={Text(label)})
+                                    }
+                                }
+                                SetupOption("Начальная цена","Очки в гору за одну взятку в первых распасах.") {
+                                    OutlinedTextField(initial,{initial=it},singleLine=true,isError=start==null || start !in 1..100)
+                                }
+                                SetupOption("Максимальная цена","Верхний предел цены одной взятки при росте стоимости распасов.") {
+                                    var expanded by remember { mutableStateOf(false) }
+                                    Box {
+                                        OutlinedButton(onClick={expanded=true}) { Text(maximum) }
+                                        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                            for(n in listOf(1,2,3,4,5,6,8,10,12,16,20,24,32,50,64,100))
+                                                DropdownMenuItem(text={Text(n.toString())},enabled=start!=null && n>=start,onClick={maximum=n.toString();expanded=false})
+                                        }
+                                    }
+                                }
+                                if(valid) {
+                                    val policy=RaspassPolicy(requireNotNull(start),RaspassProgression.valueOf(progression),requireNotNull(cap))
+                                    Text("Цена по раздачам: "+(1..6).joinToString(" – "){policy.price(it).toString()})
+                                }
+                            }
+                            if(setupTab==2) SetupSection("Соперники") {
+                                for(id in 1..2) SetupOption("Соперник $id","Выберите профиль ИИ. Один профиль можно назначить нескольким игрокам. Сложность, риск и глубина задаются в настройках ИИ.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(profile in 1..3) FilterChip(selected=trainingProfiles[id-1]==profile,onClick={
+                                            trainingProfiles[id-1]=profile
+                                            preferences.edit().putInt("training_profile$id",profile).apply()
+                                        },label={Text(opponentName(profile))})
+                                    }
                                 }
                             }
                         }
-                    }
-                    SetupOption("Первые ходы по прикупу","Первые две взятки разыгрываются по масти карты прикупа, третий ход делает первая рука.") { Switch(checked=trainingTalon,onCheckedChange={trainingTalon=it;preferences.edit().putBoolean("training_talon",it).apply()}) }
-                    for(id in 1..2) ProfilePicker(id,trainingProfiles[id-1]) { profile ->
-                        trainingProfiles[id-1]=profile
-                        preferences.edit().putInt("training_profile$id",profile).apply()
-                    }
-                    if (!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 100")
-                    else {
-                        val policy = RaspassPolicy(requireNotNull(start), RaspassProgression.valueOf(progression), requireNotNull(cap))
-                        Text("Цена по раздачам: " + (1..6).joinToString(" – ") { policy.price(it).toString() })
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            preferences.edit().putString("raspass_initial",initial)
-                                .putString("raspass_maximum",maximum)
-                                .putString("raspass_progression",progression).apply()
-                            session.training=null
-                            screen = "raspass"
-                        }, enabled = valid) { Text("Начать тренировку") }
-                        TextButton(onClick = { back() }) { Text("Назад") }
+                        HorizontalDivider()
+                        if(!valid) Text("Введите целые числа: 1 ≤ цена ≤ максимум ≤ 100",color=MaterialTheme.colorScheme.error)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(enabled=valid,onClick={
+                                preferences.edit().putString("raspass_initial",initial)
+                                    .putString("raspass_maximum",maximum)
+                                    .putString("raspass_progression",progression).apply()
+                                session.training=null
+                                screen="raspass"
+                            }) { Text("Начать тренировку") }
+                            TextButton(onClick={back()}) { Text("Назад") }
+                        }
                     }
                 }
-                    }
-                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode, listOf(250L,650L,1200L,650L)[speed], listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}, trainingTalon, confirmExit, session.training ?: TrainingState(trainingTalon).also{session.training=it}) { back() }
+                "raspass" -> RaspassTraining(RaspassPolicy(initial.toInt(), RaspassProgression.valueOf(progression), maximum.toInt()), textMode,  listOf(800L,2000L,3600L,null)[speed], trainingProfiles.map{botSettings(it)}, useHints, speed != 0, speed, {speed=it;preferences.edit().putInt("speed",it).apply()}, trainingTalon, confirmExit, session.training ?: TrainingState(trainingTalon).also{session.training=it}) { back() }
                 "settings" -> {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("Настройки", style = MaterialTheme.typography.headlineMedium)
@@ -455,7 +476,18 @@ internal fun PrefApp(session:PartyViewModel) {
                             Text("Глубина анализа: ${depths[id-1]}%")
                             Slider(value=depths[id-1].toFloat(),onValueChange={depths[id-1]=it.toInt()},valueRange=0f..100f,onValueChangeFinished={preferences.edit().putInt("depth$id",depths[id-1]).apply()})
                         }
-                        TextButton(onClick={screen="settings"}) { Text("Назад") }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick={
+                                val editor=preferences.edit()
+                                for(id in 1..3) {
+                                    risks[id-1]=defaultBotRisks[id-1]
+                                    depths[id-1]=defaultBotDepths[id-1]
+                                    editor.putInt("risk$id",risks[id-1]).putInt("depth$id",depths[id-1])
+                                }
+                                editor.apply()
+                            }) { Text("Риск и анализ по умолчанию") }
+                            TextButton(onClick={screen="settings"}) { Text("Назад") }
+                        }
                     }
                 }
                 else -> {
@@ -476,14 +508,6 @@ internal fun PrefApp(session:PartyViewModel) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ProfilePicker(seat:Int,profile:Int,onSelect:(Int)->Unit) {
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("Соперник $seat")
-        for(id in 1..3) FilterChip(selected=profile==id,onClick={onSelect(id)},label={Text(opponentName(id))})
     }
 }
 
