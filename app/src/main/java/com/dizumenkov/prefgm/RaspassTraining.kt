@@ -220,7 +220,8 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                 Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp,fontWeight=FontWeight.Bold)
                 if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=14.sp)
-                if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
+                
+                if(!collecting) state.currentTalon?.let { TrainingCard(it,true,null,Modifier.size(32.dp,44.dp)) }
                 val shown=if(collecting)lastCards else state.trick
                 if(!state.complete || collecting) FixedTrickCards(shown,1,2,names,textMode,ink)
                 if(state.complete && !collecting) {
