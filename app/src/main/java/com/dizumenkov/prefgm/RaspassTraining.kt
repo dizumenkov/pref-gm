@@ -42,7 +42,7 @@ internal fun cardLabel(c: Card): String =
     when(c.suit) { Suit.SPADES -> "♠"; Suit.CLUBS -> "♣"; Suit.DIAMONDS -> "♦"; Suit.HEARTS -> "♥" }
 
 @Composable
-internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay: Long, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, training:TrainingState, onBack: () -> Unit) {
+internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDelay: Long?, bots: List<BotSettings>, useHints: Boolean, showContinue: Boolean, speed:Int, onSpeedChange:(Int)->Unit, useTalon:Boolean=false, paused:Boolean=false, training:TrainingState, onBack: () -> Unit) {
     var journal by training.journal
     var dealer by training.dealer
     var round by training.round
@@ -86,7 +86,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
         hint = null; recommended=null;hintRequested=false
         state = previous
     }
-    LaunchedEffect(state, collecting, showStats, moveDelay, trickDelay,paused,journal) {
+    LaunchedEffect(state, collecting, showStats, trickDelay,paused,journal) {
         if (showStats || paused || journal) return@LaunchedEffect
         if (collecting) {
             if (trickDelay != null) {
@@ -95,9 +95,11 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
             }
             return@LaunchedEffect
         }
+    }
+    LaunchedEffect(state,collecting,showStats,paused,journal) {
+        if(showStats || paused || journal || collecting)return@LaunchedEffect
         if (!state.complete && state.turn != 0) {
             val pending = state
-            delay(if (undoState != null) maxOf(moveDelay, 2000L) else moveDelay)
             if (state !== pending || collecting || showStats) return@LaunchedEffect
             val bot=bots[pending.turn-1]
             val publicHistory=history
@@ -121,7 +123,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, moveDelay
         val publicHistory=history
         val suggestion=withContext(Dispatchers.Default) {
             val hand=pending.hands.getValue(0)
-            val card=if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,BotSettings("Советник",Difficulty.HARD,50,100),knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
+            val card=if(pending.currentTalon!=null)RaspassBot.forcedLead(pending.legalCards(),pending.trick,requireNotNull(pending.currentTalon),false) else Lookahead.choose(hand,pending.trick,publicHistory,pending.order,0,null,null,false,advisorSettings,knownDead=pending.revealedTalon,forcedHistory=pending.revealedTalon.map{it.suit})
             if(card==null) RaspassAdvisor.advise(hand,pending.trick,publicHistory)
             else {
                 val lead=pending.currentTalon?.suit ?: pending.trick.firstOrNull()?.card?.suit
