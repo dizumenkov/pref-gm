@@ -191,6 +191,7 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val bg=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
     val gold=Color(0xFFE8CE89)
+    val activeSeatId=if(collecting || state.complete) null else state.turn
     fun nextRound() {
         dealer=Dealer.nextDealer(dealer,3);round++;lastTrick="";lastCards=emptyList();history=emptyList();undoState=null
         state=LowTrickPlay.raspass(Dealer.deal(3,dealer),if(useTalon)RaspassLeadPolicy.FIRST_TWO_TALON_SUITS else RaspassLeadPolicy.WINNER_LEADS)
@@ -215,9 +216,9 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
                     Text("Гора: ${totals.getValue(id)}",color=ink,fontSize=14.sp)
                 }
             }
-            Box(Modifier.weight(0.30f),contentAlignment=Alignment.Center) { Side(1) }
+            Box(Modifier.weight(0.30f).fillMaxHeight().activeSeat(activeSeatId==1),contentAlignment=Alignment.Center) { Side(1) }
             Column(Modifier.weight(0.40f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
-                Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp)
+                Text(if(collecting) "Сбор взятки" else if(state.complete) "Раздача завершена" else "Ход: ${names[state.turn]}",color=gold,fontSize=15.sp,fontWeight=FontWeight.Bold)
                 if(collecting) Text("Взятку взял: ${names[requireNotNull(state.lastWinner)]}",color=ink,fontSize=14.sp)
                 if(!collecting) state.currentTalon?.let{Text("Прикуп: "+cardLabel(it)+" • масть хода",color=ink,fontSize=14.sp)}
                 val shown=if(collecting)lastCards else state.trick
@@ -235,11 +236,11 @@ internal fun RaspassTraining(policy: RaspassPolicy, textMode: Boolean, trickDela
                     Button(onClick={nextRound()}) { Text("Следующие распасы") }
                 }
             }
-            Box(Modifier.weight(0.30f),contentAlignment=Alignment.Center) { Side(2) }
+            Box(Modifier.weight(0.30f).fillMaxHeight().activeSeat(activeSeatId==2),contentAlignment=Alignment.Center) { Side(2) }
         }
         Text("Вы • взятки: ${state.tricks.getValue(0)} • гора: ${totals.getValue(0)}"+if(dealer==0)" • сдаёте" else "",color=if(legal.isNotEmpty())gold else ink,fontSize=13.sp)
         Row(Modifier.fillMaxWidth().height(66.dp),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxHeight().activeSeat(activeSeatId==0),contentAlignment=Alignment.Center) {
                 TableHand(state.hands.getValue(0),legal,selected=listOfNotNull(recommended),textMode=textMode,ink=ink,capacity=10,normalFace=true,slots=handSlots,onCard={card->if(card in legal)move(card)})
             }
             ContinueSlot(collecting && (showContinue || trickDelay==null)) { collecting=false }
