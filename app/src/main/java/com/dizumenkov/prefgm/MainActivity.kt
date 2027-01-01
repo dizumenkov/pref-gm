@@ -95,6 +95,11 @@ internal fun PrefApp(session:PartyViewModel) {
     val trainingProfiles=remember { mutableStateListOf<Int>().apply { for(id in 1..2)add(preferences.getInt("training_profile$id",id).coerceIn(1,3)) } }
     var responsibility by rememberSaveable { mutableStateOf(preferences.getString("setup_responsibility",WhistResponsibility.FULL.name) ?: WhistResponsibility.FULL.name) }
     var distribution by rememberSaveable { mutableStateOf(preferences.getString("setup_distribution",WhistDistribution.GREEDY.name) ?: WhistDistribution.GREEDY.name) }
+    var exitLevel by rememberSaveable { mutableStateOf(preferences.getString("setup_exitLevel",RaspassExit.SIMPLE.name) ?: RaspassExit.SIMPLE.name) }
+    var exitMade by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitMade",false)) }
+    var exitWhist by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitWhist",false)) }
+    var exitMisere by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_exitMisere",true)) }
+    var highWhist by rememberSaveable { mutableStateOf(preferences.getString("setup_highWhist",HighWhistRule.SECOND.name) ?: HighWhistRule.SECOND.name) }
     var gameRaspassInitial by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassInitial",1)) }
     var gameRaspassMax by rememberSaveable { mutableStateOf(preferences.getInt("setup_gameRaspassMax",100)) }
     var gameRaspassProgression by rememberSaveable { mutableStateOf(preferences.getString("setup_gameRaspassProgression",RaspassProgression.CONSTANT.name) ?: RaspassProgression.CONSTANT.name) }
@@ -102,7 +107,7 @@ internal fun PrefApp(session:PartyViewModel) {
     var raspassTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_raspassTalon",false)) }
     var trainingTalon by rememberSaveable { mutableStateOf(preferences.getBoolean("training_talon",false)) }
     var finishAtLimit by rememberSaveable { mutableStateOf(preferences.getBoolean("setup_finishAtLimit",true)) }
-    LaunchedEffect(variant,poolLimit,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
+    LaunchedEffect(variant,poolLimit,exitLevel,exitMade,exitWhist,exitMisere,highWhist,stalingrad,misereOverbiddable,responsibility,distribution,gameRaspassInitial,gameRaspassMax,gameRaspassProgression,experimentalClosure,raspassTalon,finishAtLimit) {
         preferences.edit()
             .putString("setup_variant",variant)
             .remove("setup_playerCount").remove("party_profile3")
@@ -111,6 +116,9 @@ internal fun PrefApp(session:PartyViewModel) {
             .putBoolean("setup_misereOverbiddable",misereOverbiddable)
             .putString("setup_responsibility",responsibility)
             .putString("setup_distribution",distribution)
+            .putString("setup_exitLevel",exitLevel).putBoolean("setup_exitMade",exitMade)
+            .putBoolean("setup_exitWhist",exitWhist).putBoolean("setup_exitMisere",exitMisere)
+            .putString("setup_highWhist",highWhist)
             .putInt("setup_gameRaspassInitial",gameRaspassInitial)
             .putInt("setup_gameRaspassMax",gameRaspassMax)
             .putString("setup_gameRaspassProgression",gameRaspassProgression)
@@ -156,7 +164,7 @@ internal fun PrefApp(session:PartyViewModel) {
                                 val board=SessionScoring.preview(saved.settings,results,scorePolicy)
                                 accumulatedBoard=board
                                 finished=SessionScoring.isFinished(saved.settings,board,scorePolicy)
-                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad,raspassTalon=saved.settings.raspassTalon)
+                                controller=if(finished)null else GameController(saved.settings.playerCount,saved.nextDealer,misereOverbiddable=saved.settings.misereOverbiddable,stalingrad=saved.settings.stalingrad,raspassTalon=saved.settings.raspassTalon,minimumLevel=saved.policy.raspassExit.level.minimum(saved.policy.raspassExit.series(results)))
                                 screen=if(finished)"settlement" else "game"
                                 if(finished)clearCheckpoint()
                             }
@@ -205,14 +213,29 @@ internal fun PrefApp(session:PartyViewModel) {
                                             FilterChip(selected=responsibility==v.name,onClick={responsibility=v.name},label={Text(label)})
                                     }
                                 }
-                                SetupOption("Распределение вистов","При одном вистующем жлобский вариант отдаёт запись активному защитнику; джентльменский предусматривает распределение записи при недоборе играющего. Расчёт предварительный.") {
+                                SetupOption("Распределение вистов","Жлобский: взятки активному, консоляция обоим. Джентльменский: при ремизе взятки пополам и консоляция каждому. Неполная консоляция: только вистующему. Без консоляции: только висты за взятки при одном вистующем.") {
                                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                        for((v,label) in listOf(WhistDistribution.GREEDY to "Жлобский",WhistDistribution.GENTLEMAN to "Джентльменский"))
-                                            FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(label)})
+                                        for(v in WhistDistribution.entries.take(2)) FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(whistDistributionLabel(v))})
+                                    }
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(v in WhistDistribution.entries.drop(2)) FilterChip(selected=distribution==v.name,onClick={distribution=v.name},label={Text(whistDistributionLabel(v))})
+                                    }
+                                }
+                                SetupOption("Ответственность на 8–9","При недоборе общей нормы: штраф только второму вистующему или обоим по полной норме с учётом выбранной ответственности.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(v in HighWhistRule.entries) FilterChip(selected=highWhist==v.name,onClick={highWhist=v.name},label={Text(if(v==HighWhistRule.SECOND)"Второй" else "Оба")})
                                     }
                                 }
                             }
                             if(setupTab==3) SetupSection("Распасы") {
+                                SetupOption("Выход из распасов","Минимальный контракт до распасов и после первых и вторых распасов: 6–6–6, 6–7–7 или 6–7–8. Далее уровень не растёт.") {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        for(v in RaspassExit.entries) FilterChip(selected=exitLevel==v.name,onClick={exitLevel=v.name},label={Text(when(v){RaspassExit.SIMPLE->"6–6–6";RaspassExit.DIFFICULT->"6–7–7";RaspassExit.HARD->"6–7–8"})})
+                                    }
+                                }
+                                SetupOption("Только сыгранная игра","При ремизе серия распасов сохраняется.") { Switch(checked=exitMade,onCheckedChange={exitMade=it}) }
+                                SetupOption("Только вистованная игра","Принятый без розыгрыша контракт не прерывает серию.") { Switch(checked=exitWhist,onCheckedChange={exitWhist=it}) }
+                                SetupOption("Мизер прерывает распасы","Если выключено, мизер не сбрасывает серию. При требовании сыгранной игры пойманный мизер также не сбрасывает её.") { Switch(checked=exitMisere,onCheckedChange={exitMisere=it}) }
                                 if(variant==GameVariant.ROSTOV.name) Text("Ростовка: 5 вистов за взятку, без прогрессии и открытия прикупа.") else {
                                 SetupOption("Первые ходы по прикупу","В первых двух взятках масть задаёт открываемая карта прикупа. Третий ход делает первая рука.") { Switch(checked=raspassTalon,onCheckedChange={raspassTalon=it}) }
                                 SetupOption("Прогрессия","Цена взятки в последовательных распасах: постоянная, арифметическая (1–2–3) или геометрическая (1–2–4), умноженная на начальную цену и ограниченная максимумом.") {
@@ -252,7 +275,7 @@ internal fun PrefApp(session:PartyViewModel) {
                         fun startParty() {
                                 gameSettings=GameSettings(GameVariant.valueOf(variant),playerCount,requireNotNull(limit),
                                     partyProfiles.map{botSettings(it)},stalingrad,misereOverbiddable,raspassTalon && variant!=GameVariant.ROSTOV.name)
-                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=2)
+                                scorePolicy=SessionScorePolicy(WhistResponsibility.valueOf(responsibility),WhistDistribution.valueOf(distribution),RaspassPolicy(gameRaspassInitial,RaspassProgression.valueOf(gameRaspassProgression),gameRaspassMax),experimentalClosure,finishAtLimit,rulesRevision=3,raspassExit=RaspassExitPolicy(RaspassExit.valueOf(exitLevel),exitMade,exitWhist,exitMisere),highWhist=HighWhistRule.valueOf(highWhist))
                                 finished=false
                                 results=emptyList()
                                 accumulatedBoard=ScoreBoard((0 until playerCount).map{PlayerScore(it)})
@@ -274,7 +297,7 @@ internal fun PrefApp(session:PartyViewModel) {
                     else if(settings!=null && current!=null) OrdinaryTable(settings,current,textMode,listOf(800L,2000L,3600L,null)[speed],speed!=0,useHints,round,
                         onCompleted={ result -> if(results.size<round) {
                             results=results+result
-                            val consecutive=results.asReversed().takeWhile{it is RoundResult.Raspass}.size
+                            val consecutive=scorePolicy.raspassExit.series(results)
                             accumulatedBoard=accumulatedBoard?.let{SessionScoring.append(settings,it,result,consecutive,scorePolicy)} ?: SessionScoring.preview(settings,results,scorePolicy)
                             val checkpoint=PartySave(settings,scorePolicy,results,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount))
                             saveCheckpoint(checkpoint)
@@ -284,7 +307,7 @@ internal fun PrefApp(session:PartyViewModel) {
                             if(SessionScoring.isFinished(settings,board,scorePolicy)) {
                                 if(clearCheckpoint()){finished=true;controller=null;screen="settlement"}
                             } else {
-                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon)
+                            controller=GameController(settings.playerCount,Dealer.nextDealer(current.observe(0).dealer,settings.playerCount),misereOverbiddable=settings.misereOverbiddable,stalingrad=settings.stalingrad,raspassTalon=settings.raspassTalon,minimumLevel=scorePolicy.raspassExit.level.minimum(scorePolicy.raspassExit.series(results)))
                             round++
                             }
                         } },
@@ -530,4 +553,11 @@ private fun SetupOption(title:String,help:String,content:@Composable ()->Unit) {
         }
     }
     if(showHelp) AlertDialog(onDismissRequest={showHelp=false},title={Text(title)},text={Text(help)},confirmButton={TextButton(onClick={showHelp=false}){Text("Понятно")}})
+}
+
+internal fun whistDistributionLabel(v:WhistDistribution):String=when(v) {
+    WhistDistribution.GREEDY -> "Жлобский"
+    WhistDistribution.GENTLEMAN -> "Джентльменский"
+    WhistDistribution.GREEDY_INCOMPLETE -> "Неполная консоляция"
+    WhistDistribution.GREEDY_NONE -> "Без консоляции"
 }

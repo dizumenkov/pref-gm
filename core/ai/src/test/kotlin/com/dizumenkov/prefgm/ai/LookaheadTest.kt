@@ -47,4 +47,9 @@ class LookaheadTest {
         assertNull(result.contract)
         assertTrue(result.discard.none{it.rank==Rank.SEVEN})
     }
+    @Test fun forcedTalonSuitOverridesFirstCard() {
+        val hand=listOf(card(Rank.SEVEN,Suit.SPADES),card(Rank.ACE,Suit.HEARTS))
+        val trick=listOf(PlayedCard(1,card(Rank.KING,Suit.HEARTS)))
+        assertEquals(hand.first(),Lookahead.choose(hand,trick,emptyList(),listOf(0,1,2),0,null,null,false,bot(Difficulty.HARD),Random(7),forcedHistory=listOf(Suit.SPADES)))
+    }
 }

@@ -26,9 +26,9 @@ sealed interface RoundResult {
     data class Raspass(val result: LowTrickResult): RoundResult
     data class Misere(val result: LowTrickResult): RoundResult
 }
-class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false, private val raspassTalon:Boolean=false) {
+class GameController(private val players: Int, dealer: Int, random: Random = Random.Default, misereOverbiddable: Boolean = true, private val stalingrad: Boolean = false, private val raspassTalon:Boolean=false, minimumLevel:Int=6) {
     private val deal = Dealer.deal(players, dealer, random)
-    private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable)
+    private var auction = AuctionState.start(deal.hands.keys.toList(), misereOverbiddable, minimumLevel)
     private val history = mutableListOf<Pair<Int,AuctionAction>>()
     private var miserePlayer: Int? = null
     private var misereDiscard:List<Card> = emptyList()

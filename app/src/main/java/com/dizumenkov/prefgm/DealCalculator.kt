@@ -33,19 +33,21 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
     var defense by state.defense
     var responsibility by state.responsibility
     var distribution by state.distribution
+    var highWhist by state.highWhist
+    var revision by state.revision
     var progression by state.progression
     var price by state.price
     var cap by state.cap
     var results by state.results
     val taken=state.taken
-    LaunchedEffect(variant,dealer,responsibility,distribution,progression,price,cap,results) { onSave() }
+    LaunchedEffect(variant,dealer,responsibility,distribution,highWhist,revision,progression,price,cap,results) { onSave() }
     val active=(1..count).map{(dealer+it)%count}
     val player=declarer.takeIf{it in active} ?: active.first()
     val defenders=active.filter{it!=player}
     val conceded=kind==0 && defense>=3
     val valid=conceded || active.sumOf{taken[it]}==10
     val settings=GameSettings(variant,count,10,(1 until count).map{BotSettings("Игрок ${it+1}",Difficulty.MEDIUM)})
-    val policy=SessionScorePolicy(responsibility,distribution,RaspassPolicy(price,progression,cap),rulesRevision=2)
+    val policy=SessionScorePolicy(responsibility,distribution,RaspassPolicy(price,progression,cap),rulesRevision=revision,highWhist=highWhist)
     val board=SessionScoring.preview(settings,results,policy)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text("Калькулятор — по раздачам",style=MaterialTheme.typography.titleLarge)
@@ -57,7 +59,8 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             if(results.isEmpty()) Choice("Вист",responsibility,WhistResponsibility.entries,{if(it==WhistResponsibility.FULL)"Ответственный" else "Полуответственный"},{responsibility=it})
-            if(results.isEmpty()) Choice("Висты",distribution,WhistDistribution.entries,{if(it==WhistDistribution.GREEDY)"Жлобские" else "Джентльменские"},{distribution=it})
+            if(results.isEmpty()) Choice("Висты",distribution,WhistDistribution.entries,::whistDistributionLabel,{distribution=it})
+            if(results.isEmpty()) Choice("8–9",highWhist,HighWhistRule.entries,{if(it==HighWhistRule.SECOND)"Второй" else "Оба"},{highWhist=it})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             if(results.isEmpty()) Choice("Распасы",progression,RaspassProgression.entries,{when(it){RaspassProgression.CONSTANT->"Постоянная";RaspassProgression.ARITHMETIC->"1–2–3";RaspassProgression.GEOMETRIC->"1–2–4"}},{progression=it})
@@ -95,7 +98,7 @@ internal fun DealCalculator(onBack:()->Unit,state:DealCalculatorState,onSave:()-
         Text("Раздач: ${results.size}")
         Row {
             TextButton(enabled=results.isNotEmpty(),onClick={results=results.dropLast(1);dealer=(dealer+count-1)%count;onSave()}){Text("Удалить последнюю")}
-            TextButton(onClick={results=emptyList();dealer=0;onSave()}){Text("Очистить")}
+            TextButton(onClick={results=emptyList();dealer=0;revision=3;onSave()}){Text("Очистить")}
         }
         for((i,r) in results.withIndex()) Text("${i+1}. "+when(r){is RoundResult.Ordinary->contractLabel(r.result.contract)+" "+r.result.tricks;is RoundResult.Misere->"Мизер "+r.result.tricks;is RoundResult.Raspass->"Распасы "+r.result.tricks})
         if(board!=null) {
@@ -116,6 +119,8 @@ internal class DealCalculatorState {
     val defense=mutableIntStateOf(0)
     val responsibility=mutableStateOf(WhistResponsibility.FULL)
     val distribution=mutableStateOf(WhistDistribution.GREEDY)
+    val highWhist=mutableStateOf(HighWhistRule.SECOND)
+    val revision=mutableIntStateOf(3)
     val progression=mutableStateOf(RaspassProgression.CONSTANT)
     val price=mutableIntStateOf(1)
     val cap=mutableIntStateOf(100)

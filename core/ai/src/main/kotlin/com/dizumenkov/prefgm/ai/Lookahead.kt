@@ -12,7 +12,8 @@ object Lookahead {
         knownHands:Map<Int,List<Card>> = emptyMap(), knownDead:List<Card> = emptyList(),
         knownTalon:List<Card> = emptyList(), forcedHistory:List<Suit> = emptyList()):Card? {
         val trump=if(misere)null else contract?.strain?.trump
-        val legal=TrickRules.legalCards(hand,trick,trump)
+        val forced=forcedHistory.getOrNull(history.size)
+        val legal=if(forced!=null) hand.filter{it.suit==forced}.ifEmpty{hand} else TrickRules.legalCards(hand,trick,trump)
         if(legal.size<=1)return legal.firstOrNull()
         if(settings.difficulty==Difficulty.EASY || settings.analysisDepth==0)return null
         if(order.size!=3 || order.distinct().size!=3 || player !in order)return null
@@ -74,7 +75,7 @@ object Lookahead {
             return mapOf(player to hand,other[0] to groups[0],other[1] to groups[1])
         }
         val samples=if(settings.difficulty==Difficulty.HARD) 8+settings.analysisDepth*40/100 else 4+settings.analysisDepth*12/100
-        val horizon=if(contract!=null || misere) 10 else if(settings.difficulty==Difficulty.HARD) 2+settings.analysisDepth*4/100 else 1+settings.analysisDepth*2/100
+        val horizon=if(contract!=null || misere) 10 else if(settings.difficulty==Difficulty.HARD && settings.analysisDepth==100) 10 else if(settings.difficulty==Difficulty.HARD) 2+settings.analysisDepth*4/100 else 1+settings.analysisDepth*2/100
         val totals=legal.associateWith{0.0}.toMutableMap()
         val squares=legal.associateWith{0.0}.toMutableMap()
         var accepted=0
@@ -100,17 +101,21 @@ object Lookahead {
                 while(completed<horizon) {
                     val h=hands.getValue(actor)
                     if(h.isEmpty())break
-                    val available=TrickRules.legalCards(h,current,trump)
+                    val forcedSuit=forcedHistory.getOrNull(history.size+completed)
+                    val available=if(forcedSuit!=null)h.filter{it.suit==forcedSuit}.ifEmpty{h} else TrickRules.legalCards(h,current,trump)
                     val card=if(actor==player && completed==0 && current.size==trick.size) candidate
                     else {
                         val avoid=if(misere) actor==declarer else contract==null
-                        val lead=current.firstOrNull()?.card?.suit
+                        val lead=forcedSuit ?: current.firstOrNull()?.card?.suit
                         fun power(c:Card)=when{c.suit==trump->20+c.rank.ordinal;c.suit==lead->10+c.rank.ordinal;else->-1}
-                        val high=current.maxByOrNull{power(it.card)}
+                        val high=current.filter{power(it.card)>=0}.maxByOrNull{power(it.card)}
                         if(avoid) {
                             val under=available.filter{high!=null && power(it)<power(high.card)}
+                            if(under.isNotEmpty())under.maxBy{it.rank.ordinal} else if(current.isNotEmpty() && available.all{power(it)<0})available.maxBy{it.rank.ordinal} else available.minBy{it.rank.ordinal}
+                        } else if(misere) {
+                            val under=available.filter{high!=null && high.playerId==declarer && power(it)<power(high.card)}
                             if(under.isNotEmpty())under.maxBy{it.rank.ordinal} else available.minBy{it.rank.ordinal}
-                        } else if(misere) available.minBy{it.rank.ordinal}
+                        }
                         else {
                             val partner=high!=null && actor!=declarer && high.playerId!=declarer
                             val winning=available.filter{high==null || power(it)>power(high.card)}
@@ -120,12 +125,12 @@ object Lookahead {
                     }
                     h.remove(card);current.add(PlayedCard(actor,card))
                     if(current.size==3) {
-                        val winner=TrickRules.winner(current,trump)
+                        val winner=if(forcedSuit==null)TrickRules.winner(current,trump) else current.filter{it.card.suit==forcedSuit}.maxByOrNull{it.card.rank.ordinal}?.playerId ?: TrickRules.winner(current,null)
                         if(winner==declarer)declarerTaken++
                         val value=reward(winner)
                         score+=discount*value
                         
-                        discount*=.88;completed++;current=mutableListOf();actor=winner
+                        discount*=.88;completed++;current=mutableListOf();actor=if(forcedSuit!=null) order.first() else winner
                     } else actor=next(actor)
                 }
                 if(contract!=null) {

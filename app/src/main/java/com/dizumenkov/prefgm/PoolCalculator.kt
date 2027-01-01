@@ -88,6 +88,8 @@ internal class PoolCalculatorState(private val preferences:android.content.Share
             dealer.intValue=saved.nextDealer
             responsibility.value=saved.policy.responsibility
             distribution.value=saved.policy.distribution
+            highWhist.value=saved.policy.highWhist
+            revision.intValue=if(saved.results.isEmpty())3 else saved.policy.rulesRevision
             progression.value=saved.policy.raspass.progression
             price.intValue=saved.policy.raspass.initial
             cap.intValue=saved.policy.raspass.maximum
@@ -99,7 +101,7 @@ internal class PoolCalculatorState(private val preferences:android.content.Share
         val n=3
         val settings=GameSettings(d.variant.value,n,10,(1 until n).map{BotSettings("Игрок "+(it+1),Difficulty.MEDIUM)})
         val policy=com.dizumenkov.prefgm.engine.SessionScorePolicy(d.responsibility.value,d.distribution.value,
-            com.dizumenkov.prefgm.scoring.RaspassPolicy(d.price.intValue,d.progression.value,d.cap.intValue),rulesRevision=2)
+            com.dizumenkov.prefgm.scoring.RaspassPolicy(d.price.intValue,d.progression.value,d.cap.intValue),rulesRevision=d.revision.intValue,highWhist=d.highWhist.value)
         preferences.edit().putInt("calc_count",3).putString("calc_values",values.joinToString(","))
             .putBoolean("calc_classic",classic.value).putString("calc_history",PartySave(settings,policy,d.results.value,d.dealer.intValue).encode()).apply()
     }

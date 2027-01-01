@@ -5,7 +5,7 @@ import kotlin.test.*
 class SochiScoringTest {
     @Test fun tariffs() {
         assertEquals(listOf(2,4,6,8,10),(6..10).map { SochiScoring.tariff(Contract(it,Strain.SPADES)).value })
-        assertEquals(listOf(4,2,1,1,1),(6..10).map { SochiScoring.tariff(Contract(it,Strain.NO_TRUMP)).defenseMinimum })
+        assertEquals(listOf(4,2,1,1,0),(6..10).map { SochiScoring.tariff(Contract(it,Strain.NO_TRUMP)).defenseMinimum })
     }
     @Test fun madeContract() {
         assertEquals(DeclarerDelta(pulya=4),SochiScoring.ordinary(Contract(7,Strain.SPADES),8))

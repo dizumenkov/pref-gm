@@ -3,8 +3,23 @@ package com.dizumenkov.prefgm.engine
 import com.dizumenkov.prefgm.model.*
 import com.dizumenkov.prefgm.scoring.*
 
-/** Preview only: explicit baseline policies, no pool closure or variant certification. */
-data class SessionScorePolicy(val responsibility: WhistResponsibility = WhistResponsibility.FULL, val distribution: WhistDistribution = WhistDistribution.GREEDY, val raspass: RaspassPolicy = RaspassPolicy(), val experimentalClosure: Boolean = false, val finishAtLimit:Boolean = experimentalClosure, val rulesRevision:Int=1)
+enum class RaspassExit(val cap:Int) {
+    SIMPLE(6), DIFFICULT(7), HARD(8);
+    fun minimum(series:Int):Int = (6+series.coerceAtLeast(0).coerceAtMost(2)).coerceAtMost(cap)
+}
+data class RaspassExitPolicy(val level:RaspassExit=RaspassExit.SIMPLE,val requireMade:Boolean=false,
+    val requireWhist:Boolean=false,val misereExits:Boolean=true) {
+    fun advance(series:Int,result:RoundResult):Int = when(result) {
+        is RoundResult.Raspass -> series+1
+        is RoundResult.Misere -> if(misereExits && (!requireMade || result.result.misereMade==true)) 0 else series
+        is RoundResult.Ordinary -> if((!requireMade || result.result.made) && (!requireWhist || !result.result.conceded)) 0 else series
+    }
+    fun series(results:List<RoundResult>):Int = results.fold(0,::advance)
+}
+enum class HighWhistRule { SECOND, BOTH_FULL }
+
+/** Explicit versioned scoring and house conventions. */
+data class SessionScorePolicy(val responsibility: WhistResponsibility = WhistResponsibility.FULL, val distribution: WhistDistribution = WhistDistribution.GREEDY, val raspass: RaspassPolicy = RaspassPolicy(), val experimentalClosure: Boolean = false, val finishAtLimit:Boolean = experimentalClosure, val rulesRevision:Int=1, val raspassExit:RaspassExitPolicy=RaspassExitPolicy(), val highWhist:HighWhistRule=HighWhistRule.SECOND)
 
 object SessionScoring {
     fun isFinished(settings:GameSettings,board:ScoreBoard?,policy:SessionScorePolicy):Boolean =
@@ -18,7 +33,7 @@ object SessionScoring {
         var board=ScoreBoard((0 until settings.playerCount).map { PlayerScore(it) })
         var consecutive=0
         for(result in results) {
-            consecutive=if(result is RoundResult.Raspass) consecutive+1 else 0
+            consecutive=policy.raspassExit.advance(consecutive,result)
             board=append(settings,board,result,consecutive,policy)
         }
         return board
@@ -57,16 +72,16 @@ object SessionScoring {
                 is RoundResult.Ordinary -> {
                     val d=result.result
                     val defenders=d.defenseChoices.keys.toList()
-                    val tariff=SochiScoring.tariff(d.contract)
+                    val tariff=SochiScoring.tariff(d.contract,legacyTen=policy.rulesRevision<3)
                     val compensation=if(settings.variant==GameVariant.ROSTOV)10 else tariff.value
                     val half=d.defenseChoices.entries.singleOrNull { it.value==DefenseChoice.HALF_WHIST }?.key
                     val whister=d.defenseChoices.entries.singleOrNull { it.value==DefenseChoice.WHIST }?.key
                     val delta=when {
                         d.conceded && half!=null -> SingleWhistScoring.halfWhist(d.contract,half,defenders.single{it!=half})
                         d.conceded -> SingleWhistScoring.bothPass(d.contract,defenders)
-                        whister!=null -> if(policy.rulesRevision>=2) SingleWhistScoring.playedWithIndividualCompensation(d.contract,d.declarer,whister,d.tricks,policy.responsibility,policy.distribution,compensation) else SingleWhistScoring.played(d.contract,d.declarer,whister,d.tricks,policy.responsibility,policy.distribution,tariff.value)
+                        whister!=null -> if(policy.rulesRevision>=2) SingleWhistScoring.playedWithIndividualCompensation(d.contract,d.declarer,whister,d.tricks,policy.responsibility,policy.distribution,compensation,legacyTen=policy.rulesRevision<3) else SingleWhistScoring.played(d.contract,d.declarer,whister,d.tricks,policy.responsibility,policy.distribution,tariff.value,legacyTen=true)
                         else -> DefenseScoring.calculate(d.contract,d.declarer,d.tricks,policy.responsibility,
-                            defenders.mapIndexed { i,id -> id to (tariff.defenseMinimum/2+if(i==(if(policy.rulesRevision>=2)1 else 0)) tariff.defenseMinimum%2 else 0) }.toMap(),compensation)
+                            defenders.mapIndexed { i,id -> id to (tariff.defenseMinimum/2+if(i==(if(policy.rulesRevision>=2)1 else 0)) tariff.defenseMinimum%2 else 0) }.toMap(),compensation,legacyTen=policy.rulesRevision<3,bothFull=policy.rulesRevision>=3 && policy.highWhist==HighWhistRule.BOTH_FULL && d.contract.tricks in 8..9)
                     }
                     change(d.declarer,delta.declarer.pulya,delta.declarer.mountain)
                     delta.defenders.forEach { (id,v)->change(id,mountain=v.mountain,against=d.declarer,whists=v.whists) }

@@ -21,18 +21,19 @@ data class AuctionState private constructor(
     val misereOverbiddable: Boolean = true,
     val misereHighest: Boolean = false,
     val bidders: Set<Int> = emptySet(),
-    val misereBidders: Set<Int> = emptySet()
+    val misereBidders: Set<Int> = emptySet(),
+    val minimumLevel: Int = 6
 ) {
     companion object {
-        fun start(order: List<Int>, misereOverbiddable: Boolean = true): AuctionState {
-            require(order.size == 3 && order.distinct().size == 3)
-            return AuctionState(order.toList(), order.first(), misereOverbiddable = misereOverbiddable)
+        fun start(order: List<Int>, misereOverbiddable: Boolean = true, minimumLevel:Int=6): AuctionState {
+            require(order.size == 3 && order.distinct().size == 3 && minimumLevel in 6..8)
+            return AuctionState(order.toList(), order.first(), misereOverbiddable = misereOverbiddable, minimumLevel=minimumLevel)
         }
     }
     fun legalActions(): List<AuctionAction> {
         if (outcome != null) return emptyList()
         if(turn in misereBidders) return listOf(AuctionAction.Pass)
-        val bids = Contract.all().filter { if (misereHighest) misereOverbiddable && it.tricks >= 9 else highest == null || it > highest ||
+        val bids = Contract.all().filter { it.tricks>=minimumLevel }.filter { if (misereHighest) misereOverbiddable && it.tricks >= 9 else highest == null || it > highest ||
             (it == highest && order.indexOf(turn) < order.indexOf(requireNotNull(leader))) }
         val misere = if (turn !in bidders && !misereHighest && (highest?.tricks ?: 0) <= 8) listOf(AuctionAction.Misere) else emptyList()
         return listOf(AuctionAction.Pass) + bids.map { AuctionAction.Bid(it) } + misere

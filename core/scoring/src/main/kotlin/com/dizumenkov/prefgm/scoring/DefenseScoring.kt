@@ -11,10 +11,10 @@ object DefenseScoring {
     fun calculate(contract: Contract, declarer: Int, tricks: Map<Int, Int>,
                   responsibility: WhistResponsibility,
                   obligations: Map<Int, Int>,
-                  compensationPerUndertrick: Int): TwoWhistDelta {
+                  compensationPerUndertrick: Int,legacyTen:Boolean=false,bothFull:Boolean=false): TwoWhistDelta {
         require(tricks.size == 3 && declarer in tricks && tricks.values.all { it in 0..10 } && tricks.values.sum() == 10)
         val defenders = tricks.keys - declarer
-        val tariff = SochiScoring.tariff(contract)
+        val tariff = SochiScoring.tariff(contract,legacyTen)
         require(obligations.keys == defenders && obligations.values.all { it in 0..10 } &&
             obligations.values.sum() == tariff.defenseMinimum)
         require(compensationPerUndertrick in 0..100)
@@ -24,7 +24,7 @@ object DefenseScoring {
         val penaltyRate = if (responsibility == WhistResponsibility.FULL) tariff.value else tariff.value / 2
         val deltas = defenders.associateWith { id ->
             val won = tricks.getValue(id)
-            val shortage = if (totalDefense >= tariff.defenseMinimum) 0 else
+            val shortage = if (bothFull && totalDefense<tariff.defenseMinimum) tariff.defenseMinimum else if (totalDefense >= tariff.defenseMinimum) 0 else
                 (obligations.getValue(id) - won).coerceAtLeast(0)
             DefenderDelta(won * tariff.value + under * compensationPerUndertrick, shortage * penaltyRate)
         }

@@ -90,9 +90,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 val dead=controller.ownDiscard(id)+revealed
                 val talon=controller.publicTalon()
                 val card=withContext(Dispatchers.Default) {
-                    if(forced!=null) RaspassBot.forcedLead(o.legalCards,o.trick,forced)
-                    else Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot,knownHands=visible,knownDead=dead,knownTalon=talon,forcedHistory=revealed.map{it.suit})
-                        ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,difficulty,o.misere)
+                    Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,bot,knownHands=visible,knownDead=dead,knownTalon=talon,forcedHistory=revealed.map{it.suit})
+                        ?: if(forced!=null) RaspassBot.forcedLead(o.legalCards,o.trick,forced) else ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,difficulty,o.misere)
                 }
                 DealAction.Play(card)
             }
@@ -158,8 +157,8 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
                 }
                 GamePhase.PLAYING -> {
                     val contract=if(o.misere)null else o.contract
-                    val simulated=if(forced!=null)RaspassBot.forcedLead(o.legalCards,o.trick,forced) else Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile,knownHands=visible,knownDead=dead,knownTalon=publicTalon,forcedHistory=revealed.map{it.suit})
-                    val card=simulated ?: ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
+                    val simulated=Lookahead.choose(o.hand,o.trick,history,order,o.playerId,contract,o.declarer,o.misere,profile,knownHands=visible,knownDead=dead,knownTalon=publicTalon,forcedHistory=revealed.map{it.suit})
+                    val card=simulated ?: if(forced!=null) RaspassBot.forcedLead(o.legalCards,o.trick,forced) else ContractBot.choose(o.hand,o.trick,history,contract,o.declarer,o.playerId,profile.difficulty,o.misere)
                     suggestedCard=card
                     "Ход: "+cardLabel(card)+". "+if(forced!=null) "Учтена масть прикупа." else if(simulated!=null && o.legalCards.size>1) "Учтены возможные расклады и последующие взятки." else "Учтены допустимые ходы и история розыгрыша."
                 }
@@ -330,7 +329,7 @@ private fun recommendDefense(hand:List<Card>,contract:Contract?,legal:List<Defen
     if(legal.size==1)return legal.first()
     val c=requireNotNull(contract)
     val strength=ContractBot.defenseStrength(hand,c)
-    val minimum=when(c.tricks){6->4;7->2;else->1}
+    val minimum=when(c.tricks){6->4;7->2;10->0;else->1}
     val threshold=minimum/2.0+(50-bot.riskLevel)/100.0+if(returning)0.25 else 0.0
     return when {
         strength>=threshold && DefenseChoice.WHIST in legal -> DefenseChoice.WHIST

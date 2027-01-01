@@ -32,7 +32,7 @@ object ContractBot {
         val trumpCards=hand.filter{it.suit==strain.trump}
         val trumps=trumpCards.size
         val trumpHonors=trumpCards.sumOf{when(it.rank){Rank.ACE->1.0;Rank.KING->if(trumps>=2)0.65 else 0.25;Rank.QUEEN->if(trumps>=3)0.3 else 0.0;else->0.0}}
-        val trumpStrength=trumps*0.60+(trumps-3).coerceAtLeast(0)*0.32+trumpHonors*0.25
+        val trumpStrength=(trumps*0.60+(trumps-3).coerceAtLeast(0)*0.32+trumpHonors*0.25).coerceAtMost(trumps.toDouble())
         return (honors-trumpHonors+trumpStrength).coerceIn(0.0,10.0)
     }
     fun bid(hand:List<Card>, contracts:List<Contract>, difficulty:Difficulty,risk:Int=50):Contract? {
@@ -64,7 +64,7 @@ object ContractBot {
         ranks.mapIndexed{i,v->(v-i).coerceAtLeast(0).toDouble()}.sum()
     }
     fun preferOpen(hand:List<Card>,contract:Contract,risk:Int):Boolean {
-        val norm=when(contract.tricks){6->4;7->2;else->1}
+        val norm=when(contract.tricks){6->4;7->2;10->0;else->1}
         val strength=defenseStrength(hand,contract)
         val threshold=norm/2.0+0.55+(50-risk.coerceIn(0,100))/100.0
         return strength<threshold
@@ -128,6 +128,7 @@ object ContractBot {
             if(under.isNotEmpty()) return under.minBy { it.rank.ordinal }
         }
         if(trick.isNotEmpty() && winners.isNotEmpty()) return if(trick.size==2) winners.minBy { power(it) } else winners.maxBy { power(it) }
+        if(trick.isNotEmpty() && legal.all{power(it)<0}) return legal.minBy{it.rank.ordinal}
         if(trick.isNotEmpty()) return legal.minBy { power(it) }
         return if(difficulty==Difficulty.HARD) legal.minWith(compareBy({outstandingHigher(it)},{-it.rank.ordinal})) else legal.maxBy { it.rank.ordinal }
     }
