@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 import com.dizumenkov.prefgm.model.*
 
 @Composable
-internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, moveDelay: Long, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState,paused:Boolean=false) {
+internal fun OrdinaryTable(settings: GameSettings, controller: GameController, textMode: Boolean, trickDelay: Long?, showContinue: Boolean, useHints: Boolean, round: Int, onCompleted: (RoundResult) -> Unit, onNext: () -> Unit, onBack: () -> Unit, onPool: () -> Unit, speed:Int, onSpeedChange:(Int)->Unit, tableState:OrdinaryTableState,paused:Boolean=false) {
     var journal by tableState.journal
     var viewingTalon by tableState.viewingTalon
     var collecting by tableState.collecting
@@ -51,7 +51,7 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
         revision++
         if(controller.phase==GamePhase.DEAL_COMPLETED) onCompleted(controller.result())
     }
-    LaunchedEffect(controller,revision,collecting,viewingTalon,moveDelay,trickDelay,paused,journal) {
+    LaunchedEffect(controller,revision,collecting,viewingTalon,trickDelay,paused,journal) {
         if(paused || journal)return@LaunchedEffect
         if(viewingTalon) {
             if(trickDelay!=null) { delay(trickDelay); viewingTalon=false }
@@ -61,9 +61,11 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
             if(trickDelay!=null) { delay(trickDelay); collecting=false }
             return@LaunchedEffect
         }
+    }
+    LaunchedEffect(controller,revision,collecting,viewingTalon,paused,journal) {
+        if(paused || journal || collecting || viewingTalon)return@LaunchedEffect
         val id=controller.actingPlayer() ?: return@LaunchedEffect
         if(id==0) return@LaunchedEffect
-        delay(if(controller.canUndo(0)) maxOf(moveDelay,2000L) else moveDelay)
         val o=controller.observe(requireNotNull(controller.turn))
         val bot=settings.opponents[id-1]
         val difficulty=bot.difficulty
@@ -114,12 +116,12 @@ internal fun OrdinaryTable(settings: GameSettings, controller: GameController, t
     val winner=if(collecting)controller.lastTrickWinner() else null
     val ink=if(textMode) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F5E9)
     val background=if(textMode) MaterialTheme.colorScheme.surface else Color(0xFF174D38)
-    val hand=observation.hand.sortedWith(compareBy({handSuitOrder(it.suit)},{it.rank.ordinal}))
+    val hand=observation.hand.sortedWith(handCardOrder)
     val variant=when(settings.variant){GameVariant.SOCHI->"Сочинка";GameVariant.LENINGRAD->"Ленинградка";GameVariant.ROSTOV->"Ростовка"}
     LaunchedEffect(controller,revision,hintRequested,journal,paused) {
         if(!hintRequested || !useHints || !myTurn) return@LaunchedEffect
         val o=controller.observe(requireNotNull(controller.turn))
-        val profile=BotSettings("Советник",Difficulty.HARD,50,100)
+        val profile=advisorSettings
         val history=controller.publicTrickHistory()
         val defense=controller.legalDefenseChoices()
         val choosingMode=controller.awaitingDefenseMode()
