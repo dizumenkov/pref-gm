@@ -1,6 +1,9 @@
 package com.dizumenkov.prefgm
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import android.app.Activity
@@ -34,9 +37,49 @@ import androidx.lifecycle.viewModelScope
 private val defaultBotRisks = listOf(30,70,20)
 private val defaultBotDepths = listOf(60,50,80)
 
+private val screenTimeoutOptions = listOf(0 to "Как в системе", 15 to "15 секунд", 30 to "30 секунд", 60 to "1 минута", 120 to "2 минуты", 300 to "5 минут", 600 to "10 минут", 1800 to "30 минут", -1 to "Никогда")
+
 class MainActivity : ComponentActivity() {
+    private val screenHandler = Handler(Looper.getMainLooper())
+    private val releaseScreen = Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    private var screenTimeout = 0
+    private var foreground = false
+
+    internal fun setScreenTimeout(seconds:Int) {
+        screenTimeout = seconds
+        refreshScreenTimeout()
+    }
+
+    private fun refreshScreenTimeout() {
+        screenHandler.removeCallbacks(releaseScreen)
+        if (!foreground || screenTimeout == 0) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            return
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (screenTimeout > 0) screenHandler.postDelayed(releaseScreen, screenTimeout * 1000L)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        refreshScreenTimeout()
+    }
+
+    override fun onPause() {
+        foreground = false
+        refreshScreenTimeout()
+        super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        refreshScreenTimeout()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenTimeout = getSharedPreferences("interface_settings", MODE_PRIVATE).getInt("screen_timeout",0).takeIf { value -> screenTimeoutOptions.any { it.first == value } } ?: 0
         enableEdgeToEdge()
         val session=androidx.lifecycle.ViewModelProvider(this)[PartyViewModel::class.java]
         setContent { MaterialTheme { PrefApp(session) } }
@@ -67,6 +110,7 @@ internal fun PrefApp(session:PartyViewModel) {
     fun clearCheckpoint():Boolean { val ok=store.clear(); if(ok)savedParty=null else saveError=true; return ok }
     var classicPool by remember { mutableStateOf(preferences.getBoolean("classic_pool",false)) }
     var useHints by remember { mutableStateOf(preferences.getBoolean("use_hints", true)) }
+    var screenTimeout by remember { mutableIntStateOf(preferences.getInt("screen_timeout",0).takeIf { value -> screenTimeoutOptions.any { it.first == value } } ?: 0) }
     var textMode by remember { mutableStateOf(preferences.getBoolean("text_mode", false)) }
     var speed by remember { mutableStateOf(preferences.getInt("speed", 1).coerceIn(0,3)) }
     var bot1 by remember { mutableStateOf(preferences.getInt("bot1",1).coerceIn(0,2)) }
@@ -481,6 +525,25 @@ internal fun PrefApp(session:PartyViewModel) {
                             useHints=it
                             preferences.edit().putBoolean("use_hints",it).apply()
                         })
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Затухание экрана")
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick={expanded=true}) {
+                                Text(screenTimeoutOptions.first{it.first==screenTimeout}.second+" ▾")
+                            }
+                            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                                screenTimeoutOptions.forEach { (seconds,label) ->
+                                    DropdownMenuItem(text={Text(label)},onClick={
+                                        expanded=false
+                                        screenTimeout=seconds
+                                        preferences.edit().putInt("screen_timeout",seconds).apply()
+                                        (context as? MainActivity)?.setScreenTimeout(seconds)
+                                    })
+                                }
+                            }
+                        }
                     }
                     Text("Скорость показа карт")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
