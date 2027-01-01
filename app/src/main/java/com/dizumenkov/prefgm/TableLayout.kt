@@ -19,6 +19,10 @@ import com.dizumenkov.prefgm.model.*
 internal val advisorSettings = BotSettings("Советник",Difficulty.HARD,50,100)
 internal val handCardOrder = compareBy<Card> { handSuitOrder(it.suit) }.thenByDescending { it.rank.ordinal }
 
+internal fun Modifier.activeSeat(active:Boolean):Modifier =
+    if(active) background(Color(0xFFE8CE89).copy(alpha=0.12f),RoundedCornerShape(8.dp))
+        .border(2.dp,Color(0xFFE8CE89),RoundedCornerShape(8.dp)) else this
+
 @Composable
 internal fun TableHand(cards:List<Card>, legal:List<Card>, selected:List<Card> = emptyList(),
                        textMode:Boolean, ink:Color, capacity:Int=12, normalFace:Boolean=false, slots:List<Card> = cards, onCard:(Card)->Unit) {
