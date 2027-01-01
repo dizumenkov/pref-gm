@@ -446,7 +446,7 @@ internal fun PrefApp(session:PartyViewModel) {
                             preferences.edit().putBoolean("use_hints",it).apply()
                         })
                     }
-                    Text("Скорость игры")
+                    Text("Скорость показа карт")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((index,label) in listOf("Быстрая","Обычная","Медленная","Ручная").withIndex()) {
                             FilterChip(selected = speed == index, onClick = {
